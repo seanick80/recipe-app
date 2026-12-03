@@ -1,4 +1,9 @@
-import { fetchAndParseRecipe, importedRecipeToDraft } from './recipeImport';
+import {
+  describeReimportChanges,
+  fetchAndParseRecipe,
+  importedRecipeToDraft,
+  mergeReimport,
+} from './recipeImport';
 import type { ImportedRecipe } from './recipeSchemaParser';
 
 /** A minimal `Response`-like stub carrying HTML text. */
@@ -185,5 +190,111 @@ describe('importedRecipeToDraft', () => {
     expect(draft.instructions).toBe('');
     // Unparseable/plain ingredient falls back to the raw name, quantity 1.
     expect(draft.ingredients[0]).toMatchObject({ name: 'salt', quantity: 1, unit: '' });
+  });
+});
+
+describe('re-import', () => {
+  const fresh: ImportedRecipe = {
+    title: 'Weeknight Bolognese (Updated)',
+    ingredients: ['1 lb ground beef', '2 cups tomato sauce', '3 cloves garlic', '500g spaghetti'],
+    instructions: ['Brown the beef.', 'Add the sauce and simmer.', 'Toss with the pasta.'],
+    servings: 6,
+    prepTimeMinutes: 15,
+    cookTimeMinutes: null,
+    totalTimeMinutes: null,
+    cuisine: '',
+    course: 'Dinner',
+    sourceURL: 'https://example.com/bolognese?utm=x',
+    imageURL: '',
+    ingredientNormalizations: [],
+  };
+
+  // A saved recipe captured by the old (buggy) parser, then personalised by the user.
+  const saved = {
+    ...importedRecipeToDraft({ ...fresh, instructions: ['Brown the beef.'], ingredients: ['1 lb ground beef'] }),
+    name: 'Mum’s Bolognese',
+    summary: 'Family favourite',
+    tags: 'pasta,weeknight',
+    difficulty: 'Easy',
+    is_favorite: true,
+    is_published: true,
+    source_url: 'https://example.com/bolognese',
+    servings: 4,
+    prep_time_minutes: 10,
+    cook_time_minutes: 30,
+    cuisine: 'Italian',
+  };
+
+  describe('mergeReimport', () => {
+    it('replaces instructions + ingredients with the fresh parse', () => {
+      const merged = mergeReimport(saved, fresh);
+      expect(merged.instructions).toBe(
+        '1. Brown the beef.\n\n2. Add the sauce and simmer.\n\n3. Toss with the pasta.',
+      );
+      expect(merged.ingredients.map((i) => i.name)).toEqual([
+        'ground beef',
+        'tomato sauce',
+        'cloves garlic',
+        'spaghetti',
+      ]);
+    });
+
+    it('refreshes details the page provides and keeps saved values it omits', () => {
+      const merged = mergeReimport(saved, fresh);
+      expect(merged.servings).toBe(6);
+      expect(merged.prep_time_minutes).toBe(15);
+      expect(merged.cook_time_minutes).toBe(30); // page had no cook time
+      expect(merged.cuisine).toBe('Italian'); // page had blank cuisine
+      expect(merged.course).toBe('Dinner');
+    });
+
+    it("keeps the user's own fields", () => {
+      const merged = mergeReimport(saved, fresh);
+      expect(merged).toMatchObject({
+        name: 'Mum’s Bolognese',
+        summary: 'Family favourite',
+        tags: 'pasta,weeknight',
+        difficulty: 'Easy',
+        is_favorite: true,
+        is_published: true,
+        source_url: 'https://example.com/bolognese',
+      });
+    });
+
+    it('fills a blank name from the page title', () => {
+      expect(mergeReimport({ ...saved, name: '  ' }, fresh).name).toBe('Weeknight Bolognese (Updated)');
+    });
+  });
+
+  describe('describeReimportChanges', () => {
+    it('lists each changed field as before → after', () => {
+      const changes = describeReimportChanges(saved, mergeReimport(saved, fresh));
+      expect(changes).toEqual([
+        { label: 'Ingredients', before: '1 item', after: '4 items' },
+        { label: 'Instructions', before: '1 step', after: '3 steps' },
+        { label: 'Servings', before: '4', after: '6' },
+        { label: 'Prep Time', before: '10 min', after: '15 min' },
+      ]);
+    });
+
+    it('is empty when the re-import changes nothing', () => {
+      const once = mergeReimport(saved, fresh);
+      expect(describeReimportChanges(once, mergeReimport(once, fresh))).toEqual([]);
+    });
+
+    it('flags same-count edits and blank values', () => {
+      const before = { ...saved, course: '' };
+      const after = {
+        ...before,
+        course: 'Dinner',
+        ingredients: before.ingredients.map((i) => ({ ...i, quantity: 2 })),
+        instructions: '1. Brown the beef well.',
+      };
+      expect(describeReimportChanges(before, after)).toEqual([
+        { label: 'Ingredients', before: '1 item', after: '1 item (edited)' },
+        { label: 'Instructions', before: '1 step', after: '1 step (edited)' },
+        { label: 'Course', before: '—', after: 'Dinner' },
+      ]);
+    });
   });
 });

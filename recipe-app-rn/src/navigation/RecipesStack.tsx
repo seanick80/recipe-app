@@ -18,7 +18,15 @@ export type RecipesStackParamList = {
    * share entry points (iOS Share Extension / Android share-intent), which will
    * navigate here with an already-parsed recipe.
    */
-  ImportReview: { recipe: ImportedRecipe };
+  ImportReview: {
+    recipe: ImportedRecipe;
+    /**
+     * Re-import mode: the saved recipe this parse would refresh (from the detail
+     * screen's "Re-import from source"). The review then shows an old-vs-new
+     * diff and saves with "Replace" (update) instead of "Import" (create).
+     */
+    replaceLocalId?: string;
+  };
 };
 
 const Stack = createNativeStackNavigator<RecipesStackParamList>();
@@ -37,7 +45,11 @@ export function RecipesStack() {
         component={RecipeEditScreen}
         options={{ presentation: 'modal', title: 'Recipe' }}
       />
-      <Stack.Screen name="ImportReview" component={ImportReviewScreen} options={{ title: 'Import Recipe' }} />
+      <Stack.Screen
+        name="ImportReview"
+        component={ImportReviewScreen}
+        options={({ route }) => ({ title: route.params.replaceLocalId ? 'Re-import Recipe' : 'Import Recipe' })}
+      />
     </Stack.Navigator>
   );
 }

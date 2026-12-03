@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
 
 import { WEB_BASE_URL } from '../config';
 import { useSync } from '../contexts/SyncContext';
 import { formatIngredient, isHttpUrl, parseTags, sortedIngredients } from '../lib/recipeFormat';
+import { fetchAndParseRecipe } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
 import { localToDraft } from '../sync/recipeDraft';
 import { colors } from '../theme/tokens';
@@ -32,6 +33,22 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
   const { localId } = route.params;
   const { getByLocalId, deleteRecipe, updateRecipe } = useSync();
   const recipe = getByLocalId(localId);
+  const [reimporting, setReimporting] = useState(false);
+
+  // Re-fetch + re-parse from the source URL, then review old-vs-new on the
+  // ImportReview screen (re-import mode) before anything is overwritten.
+  const onReimport = useCallback(async () => {
+    const url = recipe?.source_url.trim() ?? '';
+    if (url.length === 0 || reimporting) return;
+    setReimporting(true);
+    const result = await fetchAndParseRecipe(url);
+    setReimporting(false);
+    if (!result.success) {
+      Alert.alert('Could not re-import', result.message);
+      return;
+    }
+    navigation.navigate('ImportReview', { recipe: result.recipe, replaceLocalId: localId });
+  }, [recipe?.source_url, reimporting, navigation, localId]);
 
   // Share a public link to the recipe. Sharing makes the recipe publicly
   // viewable (unauthenticated) at ${WEB_BASE_URL}/recipes/{serverId}: on first
@@ -138,13 +155,31 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
 
       {sourceUrl.length > 0 ? (
         isHttpUrl(sourceUrl) ? (
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => Linking.openURL(sourceUrl)}
-            className="mt-2 active:opacity-60"
-          >
-            <Text className="text-sm text-app-primary">Source: {sourceUrl}</Text>
-          </Pressable>
+          <View className="mt-2">
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => Linking.openURL(sourceUrl)}
+              className="active:opacity-60"
+            >
+              <Text className="text-sm text-app-primary">Source: {sourceUrl}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Re-import from source"
+              disabled={reimporting}
+              onPress={onReimport}
+              className="mt-2 flex-row items-center self-start active:opacity-60"
+            >
+              {reimporting ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="refresh" size={16} color={colors.primary} />
+              )}
+              <Text className="ml-1 text-sm font-semibold text-app-primary">
+                {reimporting ? 'Re-importing…' : 'Re-import from source'}
+              </Text>
+            </Pressable>
+          </View>
         ) : (
           <Text className="mt-2 text-sm text-app-text-secondary">Source: {sourceUrl}</Text>
         )

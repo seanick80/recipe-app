@@ -1,10 +1,11 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useSync } from '../contexts/SyncContext';
-import { importedRecipeToDraft } from '../lib/recipeImport';
+import { describeReimportChanges, importedRecipeToDraft, mergeReimport } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
+import { localToDraft } from '../sync/recipeDraft';
 
 type Props = NativeStackScreenProps<RecipesStackParamList, 'ImportReview'>;
 
@@ -38,11 +39,24 @@ function Row({ label, value }: { label: string; value: string }) {
  * {@link importedRecipeToDraft}, saves through the offline-first store
  * ({@link useSync}.createRecipe), and replaces this screen with the new
  * recipe's detail view.
+ *
+ * Re-import mode (`replaceLocalId` set, from the detail screen): the parse is
+ * merged onto the saved recipe via {@link mergeReimport}, a "Changes" section
+ * lists old → new ({@link describeReimportChanges}), and "Replace" confirms then
+ * updates the existing recipe and pops back to its detail view.
  */
 export function ImportReviewScreen({ route, navigation }: Props) {
-  const { recipe } = route.params;
-  const { createRecipe } = useSync();
+  const { recipe, replaceLocalId } = route.params;
+  const { createRecipe, updateRecipe, getByLocalId } = useSync();
   const [saving, setSaving] = useState(false);
+
+  const existing = replaceLocalId ? getByLocalId(replaceLocalId) : undefined;
+  const reimport = useMemo(() => {
+    if (!existing) return null;
+    const before = localToDraft(existing);
+    const merged = mergeReimport(before, recipe);
+    return { merged, changes: describeReimportChanges(before, merged) };
+  }, [existing, recipe]);
 
   const onImport = useCallback(async () => {
     if (saving) return;
@@ -57,33 +71,62 @@ export function ImportReviewScreen({ route, navigation }: Props) {
     }
   }, [saving, recipe, createRecipe, navigation]);
 
+  const onReplace = useCallback(() => {
+    if (saving || !replaceLocalId || !reimport) return;
+    Alert.alert(
+      'Replace recipe content?',
+      'Ingredients and instructions will be overwritten with the version from the source page. Your name, notes, tags, and favorite are kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Replace',
+          style: 'destructive',
+          onPress: async () => {
+            setSaving(true);
+            try {
+              await updateRecipe(replaceLocalId, reimport.merged);
+              navigation.goBack(); // back to the (now refreshed) detail view
+            } catch {
+              setSaving(false);
+              Alert.alert('Could not save', 'Something went wrong updating the recipe. Try again.');
+            }
+          },
+        },
+      ],
+    );
+  }, [saving, replaceLocalId, reimport, updateRecipe, navigation]);
+
+  const isReplace = replaceLocalId !== undefined;
+  const canSave = !saving && (!isReplace || (reimport !== null && reimport.changes.length > 0));
+  const saveLabel = isReplace ? (saving ? 'Replacing…' : 'Replace') : saving ? 'Importing…' : 'Import';
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerLeft: () => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Discard import"
+          accessibilityLabel={isReplace ? 'Cancel re-import' : 'Discard import'}
           onPress={() => navigation.goBack()}
           className="active:opacity-60"
         >
-          <Text className="text-base text-app-text-secondary">Discard</Text>
+          <Text className="text-base text-app-text-secondary">{isReplace ? 'Cancel' : 'Discard'}</Text>
         </Pressable>
       ),
       headerRight: () => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Import recipe"
-          disabled={saving}
-          onPress={onImport}
+          accessibilityLabel={isReplace ? 'Replace recipe' : 'Import recipe'}
+          disabled={!canSave}
+          onPress={isReplace ? onReplace : onImport}
           className="active:opacity-60"
         >
-          <Text className={saving ? 'text-base text-app-text-muted' : 'text-base font-semibold text-app-primary'}>
-            {saving ? 'Importing…' : 'Import'}
+          <Text className={canSave ? 'text-base font-semibold text-app-primary' : 'text-base text-app-text-muted'}>
+            {saveLabel}
           </Text>
         </Pressable>
       ),
     });
-  }, [navigation, onImport, saving]);
+  }, [navigation, onImport, onReplace, isReplace, canSave, saveLabel]);
 
   const detail: { label: string; value: string }[] = [
     { label: 'Name', value: recipe.title },
@@ -97,7 +140,21 @@ export function ImportReviewScreen({ route, navigation }: Props) {
 
   return (
     <ScrollView className="flex-1 bg-app-surface" contentContainerStyle={{ padding: 16 }}>
-      <Section title="Recipe">
+      {isReplace ? (
+        <Section title="Changes">
+          {!reimport ? (
+            <Text className="text-base text-app-text-secondary">The saved recipe is no longer available.</Text>
+          ) : reimport.changes.length === 0 ? (
+            <Text className="text-base text-app-text-secondary">
+              The source page matches the saved recipe — nothing to update.
+            </Text>
+          ) : (
+            reimport.changes.map((c) => <Row key={c.label} label={c.label} value={`${c.before} → ${c.after}`} />)
+          )}
+        </Section>
+      ) : null}
+
+      <Section title={isReplace ? 'From source page' : 'Recipe'}>
         {detail.map((r) => (
           <Row key={r.label} label={r.label} value={r.value} />
         ))}

@@ -6,8 +6,11 @@
  * categories. Designed to be replaced by a text classifier later.
  *
  * Ported from `SharedLogic/GroceryCategorizer.swift` (the SwiftUI app's
- * categorizer); behavior — including the test suite — is kept identical.
+ * categorizer). The RN app has since diverged from the (archived) Swift
+ * original: a larger vocabulary (incl. AU/UK names like capsicum, mince,
+ * yoghurt) and a fuzzy-match fallback for misspellings (phase 5).
  */
+import { editDistance } from './fuzzyMatcher';
 
 export type GroceryCategory =
   | 'Produce'
@@ -84,7 +87,46 @@ export function categorizeGroceryItem(name: string): GroceryCategory {
     return exact;
   }
 
-  return 'Other';
+  // Phase 5: Fuzzy fallback for typos ("brocoli", "bannana", "zuchini").
+  return matchFuzzy(words) ?? 'Other';
+}
+
+// MARK: - Fuzzy Fallback
+
+/**
+ * Last-resort typo tolerance: compare each token (and its de-pluralized forms)
+ * against the exact-word vocabulary by Levenshtein distance. Deliberately
+ * conservative so unknown non-grocery words stay in "Other":
+ * - tokens/vocabulary words shorter than 4 chars are skipped;
+ * - the first letter must match (typos rarely change it; blocks "toast"→"roast");
+ * - max distance 1 for words up to 6 chars, 2 for longer words;
+ * - 4-char tokens may only substitute (no insert/delete).
+ * Ties on distance resolve by category priority.
+ */
+function matchFuzzy(words: string[]): GroceryCategory | null {
+  let best: { distance: number; category: GroceryCategory } | null = null;
+  for (const word of words) {
+    for (const candidate of normalizePluralCandidates(word)) {
+      if (candidate.length < 4) continue;
+      const maxDistance = candidate.length <= 6 ? 1 : 2;
+      for (const [vocabWord, category] of exactWordLookup) {
+        if (vocabWord.length < 4 || vocabWord[0] !== candidate[0]) continue;
+        // 4-letter tokens: substitutions only ("milz"→"milk", not "card"→"chard").
+        const maxLengthGap = candidate.length === 4 ? 0 : maxDistance;
+        if (Math.abs(vocabWord.length - candidate.length) > maxLengthGap) continue;
+        const distance = editDistance(candidate, vocabWord);
+        if (distance > maxDistance) continue;
+        if (
+          best === null ||
+          distance < best.distance ||
+          (distance === best.distance && categoryPriority(category) < categoryPriority(best.category))
+        ) {
+          best = { distance, category };
+        }
+      }
+    }
+  }
+  return best?.category ?? null;
 }
 
 // MARK: - Tokenization
@@ -165,6 +207,8 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'peanut butter', 'almond butter', 'sunflower butter',
       'dried bean', 'dried lentil', 'dried pasta',
       'coconut milk', 'condensed milk', 'evaporated milk',
+      'coconut cream', 'tinned tomato', 'tomato puree',
+      'rolled oat', 'cous cous',
     ],
     'Dry & Canned',
   ],
@@ -177,6 +221,7 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'string cheese', 'shredded cheese', 'sliced cheese',
       'american cheese', 'swiss cheese', 'cheddar cheese',
       'greek yogurt', 'almond milk', 'oat milk', 'soy milk',
+      'creme fraiche', 'crème fraîche',
     ],
     'Dairy',
   ],
@@ -211,6 +256,7 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'brussels sprout', 'bok choy', 'collard green',
       'acorn squash', 'butternut squash', 'spaghetti squash',
       'portobello mushroom',
+      'spring onion', 'fresh coriander', 'fresh oregano', 'fresh ginger',
     ],
     'Produce',
   ],
@@ -236,6 +282,9 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'sandwich bag', 'freezer bag', 'storage bag',
       'dryer sheet', 'cleaning spray', 'all purpose cleaner',
       'hand soap', 'body wash',
+      'cling wrap', 'baking paper', 'toilet roll', 'bin liner',
+      'dishwashing liquid', 'dishwasher tablet', 'dog food', 'cat food',
+      'cat litter', 'tin foil', 'aluminium foil',
     ],
     'Household',
   ],
@@ -249,6 +298,7 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'energy drink', 'sports drink', 'protein shake',
       'iced tea', 'green tea', 'black tea', 'herbal tea',
       'hot chocolate', 'hot cocoa',
+      'soft drink',
     ],
     'Beverages',
   ],
@@ -261,6 +311,7 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'trail mix', 'mixed nut', 'rice cake', 'rice crispy',
       'fruit snack', 'fruit leather', 'beef jerky',
       'popcorn kernel',
+      'corn chip', 'muesli bar', 'muesli slice',
     ],
     'Snacks',
   ],
@@ -278,6 +329,10 @@ const multiWordEntries: [string[], GroceryCategory][] = [
       'old bay', 'herbs de provence', 'herbes de provence',
       'vanilla extract', 'almond extract', 'peppermint extract',
       'cream of tartar',
+      'black pepper', 'white pepper', 'ground pepper', 'cracked pepper',
+      'chilli flake', 'chilli powder', 'ground ginger', 'ground coriander',
+      'dried oregano', 'dried basil', 'dried thyme', 'dried parsley',
+      'dried rosemary', 'mixed herbs',
     ],
     'Spices',
   ],
@@ -346,7 +401,7 @@ const suffixRules: [string[], GroceryCategory][] = [
     'Produce',
   ],
   // Dairy
-  [['cheese', 'yogurt'], 'Dairy'],
+  [['cheese', 'yogurt', 'yoghurt'], 'Dairy'],
 ];
 
 // MARK: - Exact Word Matching
@@ -479,6 +534,10 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'sprout', 'squash', 'tangelo', 'tangerine', 'tarragon',
         'thyme', 'tomato', 'turnip', 'watercress', 'watermelon',
         'yam', 'zucchini',
+        // AU/UK names + common gaps
+        'capsicum', 'rocket', 'silverbeet', 'kumara', 'beetroot',
+        'courgette', 'aubergine', 'broccolini', 'edamame', 'passionfruit',
+        'lychee', 'salad', 'avo', 'choy',
       ],
       'Produce',
     ],
@@ -493,6 +552,8 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'gruyere', 'havarti', 'muenster', 'swiss',
         'mascarpone', 'neufchatel', 'camembert',
         'margarine', 'whey', 'casein',
+        'yoghurt', 'halloumi', 'paneer', 'burrata', 'labneh', 'custard',
+        'tofu', 'tempeh',
       ],
       'Dairy',
     ],
@@ -513,6 +574,9 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'anchovy', 'crab', 'lobster', 'scallop', 'mussel',
         'clam', 'oyster', 'calamari', 'squid', 'octopus',
         'crawfish', 'crayfish', 'prawn',
+        'mince', 'chop', 'cutlet', 'drumstick', 'thigh', 'schnitzel',
+        'meatball', 'rissole', 'pancetta', 'mortadella', 'mutton',
+        'barramundi', 'mackerel', 'kangaroo',
       ],
       'Meat',
     ],
@@ -528,6 +592,7 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'donut', 'doughnut', 'danish', 'pastry', 'strudel',
         'cake', 'cupcake', 'pie', 'tart', 'eclair',
         'cannoli', 'cronut',
+        'toast', 'roti', 'lavash',
       ],
       'Bakery',
     ],
@@ -553,12 +618,15 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'breadcrumb', 'panko',
         'cornmeal', 'cornstarch',
         'taco', 'tortellini', 'ravioli', 'lasagna',
+        'muesli', 'passata', 'tin', 'tinned', 'nori', 'arborio', 'risotto',
+        'semolina', 'udon', 'soba', 'vermicelli', 'ramen', 'sultana',
+        'prune', 'vegemite', 'marmite',
       ],
       'Dry & Canned',
     ],
 
     // ---- Frozen ----
-    [['frozen', 'popsicle'], 'Frozen'],
+    [['frozen', 'popsicle', 'ice', 'dumpling', 'gyoza'], 'Frozen'],
 
     // ---- Snacks ----
     [
@@ -569,6 +637,7 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'pretzel', 'popcorn', 'jerky',
         'gummy', 'licorice', 'taffy', 'caramel',
         'brownie', 'marshmallow',
+        'lolly', 'crisp', 'peanut',
       ],
       'Snacks',
     ],
@@ -585,6 +654,7 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'espresso', 'cappuccino', 'latte',
         'punch', 'sangria', 'margarita',
         'cocoa',
+        'cordial', 'tonic', 'prosecco',
       ],
       'Beverages',
     ],
@@ -599,6 +669,8 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'chutney', 'aioli', 'pesto',
         'dressing', 'marinade', 'glaze',
         'gravy',
+        'tahini', 'miso', 'soy', 'hoisin', 'pickle', 'gherkin', 'olive',
+        'caper', 'harissa', 'chimichurri',
       ],
       'Condiments',
     ],
@@ -615,6 +687,7 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'fenugreek', 'tamarind', 'mace',
         'mustard-seed', 'celery-seed',
         'peppercorn', 'pepper-flake',
+        'chilli',
       ],
       'Spices',
     ],
@@ -630,6 +703,10 @@ const exactWordLookup: Map<string, GroceryCategory> = (() => {
         'mop', 'broom', 'brush',
         'glove', 'apron',
         'filter', 'charcoal',
+        'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'floss',
+        'deodorant', 'razor', 'nappy', 'diaper', 'sunscreen', 'moisturiser',
+        'moisturizer', 'lotion', 'dishwasher', 'laundry', 'tampon', 'bin',
+        'card',
       ],
       'Household',
     ],

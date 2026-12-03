@@ -15,7 +15,7 @@ import { Textarea, TextareaInput } from '../../components/ui/textarea';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { UnitPicker } from '../components/UnitPicker';
 import { useSync } from '../contexts/SyncContext';
-import { fetchAndParseRecipe, importedRecipeToDraft } from '../lib/recipeImport';
+import { fetchAndParseRecipe, mergeReimport } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
 import { emptyDraft, isDraftValid, localToDraft } from '../sync/recipeDraft';
 import type { RecipeInput } from '../sync/types';
@@ -200,8 +200,8 @@ export function RecipeEditScreen({ route, navigation }: Props) {
   const patch = useCallback((p: Partial<FormState>) => setForm((f) => ({ ...f, ...p })), []);
 
   // Re-fetch + re-parse the recipe from its source URL and repopulate the parsed
-  // fields in-place (instructions, ingredients, times/servings, cuisine/course),
-  // while keeping the user's name + identity (favorite, tags, difficulty, etc.).
+  // fields in-place per the shared re-import rules ({@link mergeReimport}: steps
+  // + ingredients replaced, details refreshed, the user's own fields kept).
   // Fixes recipes captured by the old buggy parser (e.g. incomplete steps); the
   // user reviews the refreshed fields inline and taps the existing Save.
   const onReimport = useCallback(async () => {
@@ -215,19 +215,7 @@ export function RecipeEditScreen({ route, navigation }: Props) {
       setReimportError(result.message);
       return;
     }
-    const fresh = toFormState(importedRecipeToDraft(result.recipe));
-    setForm((f) => ({
-      ...f,
-      // Keep the existing name unless it's empty; identity fields untouched.
-      name: f.name.trim().length > 0 ? f.name : fresh.name,
-      instructions: fresh.instructions,
-      ingredients: fresh.ingredients,
-      prep_time_minutes: fresh.prep_time_minutes,
-      cook_time_minutes: fresh.cook_time_minutes,
-      servings: fresh.servings,
-      cuisine: fresh.cuisine,
-      course: fresh.course,
-    }));
+    setForm((f) => toFormState(mergeReimport(toDraft(f), result.recipe)));
   }, [form.source_url, reimporting]);
 
   const setIngredient = useCallback((index: number, p: Partial<IngRow>) => {
