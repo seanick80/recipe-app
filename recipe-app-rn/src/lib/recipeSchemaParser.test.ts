@@ -305,6 +305,88 @@ describe('testServingsAndImageFormats', () => {
   });
 });
 
+describe('testHowToSectionInstructions', () => {
+  it('flattens HowToSection with nested HowToStep items', () => {
+    const html = `
+      <html><head><script type="application/ld+json">
+      {"@type":"Recipe","name":"Green Bean Casserole",
+       "recipeIngredient":["1 lb green beans","2 cups mushroom soup"],
+       "recipeInstructions":[
+         {"@type":"HowToSection","name":"Beans:",
+          "itemListElement":[
+            {"@type":"HowToStep","text":"Boil beans for 3 minutes."},
+            {"@type":"HowToStep","text":"Drain and pat dry."}
+          ]},
+         {"@type":"HowToSection","name":"Sauce:",
+          "itemListElement":[
+            {"@type":"HowToStep","text":"Melt butter in a pan."},
+            {"@type":"HowToStep","text":"Add mushroom soup and stir."}
+          ]}
+       ]}
+      </script></head><body></body></html>
+      `;
+    const r = parseRecipeFromHTML(html);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    // 2 section headings + 4 steps = 6 lines
+    expect(r.recipe.instructions).toEqual([
+      'Beans:',
+      'Boil beans for 3 minutes.',
+      'Drain and pat dry.',
+      'Sauce:',
+      'Melt butter in a pan.',
+      'Add mushroom soup and stir.',
+    ]);
+  });
+
+  it('mixed HowToSection + standalone HowToStep', () => {
+    const html = `
+      <html><head><script type="application/ld+json">
+      {"@type":"Recipe","name":"Mixed",
+       "recipeIngredient":["1 egg"],
+       "recipeInstructions":[
+         {"@type":"HowToStep","text":"Preheat oven."},
+         {"@type":"HowToSection","name":"Filling:",
+          "itemListElement":[
+            {"@type":"HowToStep","text":"Mix filling ingredients."}
+          ]},
+         {"@type":"HowToStep","text":"Serve warm."}
+       ]}
+      </script></head><body></body></html>
+      `;
+    const r = parseRecipeFromHTML(html);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.recipe.instructions).toEqual([
+      'Preheat oven.',
+      'Filling:',
+      'Mix filling ingredients.',
+      'Serve warm.',
+    ]);
+  });
+
+  it('sub-steps with name instead of text', () => {
+    const html = `
+      <html><head><script type="application/ld+json">
+      {"@type":"Recipe","name":"Stew",
+       "recipeIngredient":["beef"],
+       "recipeInstructions":[
+         {"@type":"HowToSection","name":"Prep",
+          "itemListElement":[
+            {"@type":"HowToStep","name":"Chop the onion."},
+            {"@type":"HowToStep","name":"Cube the beef."}
+          ]}
+       ]}
+      </script></head><body></body></html>
+      `;
+    const r = parseRecipeFromHTML(html);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.recipe.instructions).toContain('Chop the onion.');
+    expect(r.recipe.instructions).toContain('Cube the beef.');
+  });
+});
+
 describe('testImportedRecipeCodable', () => {
   // Swift checkCodableRoundTrip -> JSON.parse(JSON.stringify(...)) deep-equal.
   it('ImportedRecipe Codable round-trip', () => {
