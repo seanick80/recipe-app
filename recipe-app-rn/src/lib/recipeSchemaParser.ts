@@ -377,33 +377,53 @@ function extractInstructions(value: unknown): string[] {
       .filter((s) => s.length !== 0);
   }
   if (isDictArray(value)) {
-    // HowToStep or HowToSection objects
-    const mapped: string[] = [];
-    for (const step of value) {
-      if (isString(step['text'])) {
-        mapped.push(stripHTMLTags(step['text']).trim());
-        continue;
-      }
-      if (isString(step['name'])) {
-        mapped.push(stripHTMLTags(step['name']).trim());
-        continue;
-      }
-      // HowToSection with itemListElement
-      const items = step['itemListElement'];
-      if (isDictArray(items)) {
-        const joined = items
-          .map((it) => it['text'])
-          .filter(isString)
-          .map((t) => stripHTMLTags(t).trim())
-          .join('\n');
-        mapped.push(joined);
-        continue;
-      }
-      // nil in Swift compactMap -> skipped
-    }
-    return mapped.filter((s) => s.length !== 0);
+    // HowToStep and/or HowToSection objects.
+    return flattenInstructionElements(value);
   }
   return [];
+}
+
+/**
+ * Recursively flattens an array of Schema.org HowToStep / HowToSection
+ * objects into individual instruction lines.
+ *
+ * A HowToSection carries BOTH a `name` (the group heading, e.g. "For the
+ * sauce") and an `itemListElement` array of the actual steps, so it must be
+ * detected by `itemListElement` *before* falling back to `name`/`text` —
+ * otherwise the heading matches first and every step inside the section is
+ * silently dropped. The section name is emitted as its own heading line and
+ * its nested steps are flattened after it (recursively, so nested sections
+ * are handled too).
+ */
+function flattenInstructionElements(elements: Record<string, unknown>[]): string[] {
+  const lines: string[] = [];
+  for (const element of elements) {
+    const items = element['itemListElement'];
+    if (isDictArray(items)) {
+      const name = cleanedInstructionText(element['name']);
+      if (name !== null) {
+        lines.push(name);
+      }
+      lines.push(...flattenInstructionElements(items));
+      continue;
+    }
+    // HowToStep: prefer `text`, fall back to `name`.
+    const step = cleanedInstructionText(element['text'] ?? element['name']);
+    if (step !== null) {
+      lines.push(step);
+    }
+  }
+  return lines;
+}
+
+/**
+ * Strips HTML tags and trims a Schema.org string value, returning null when
+ * the value is missing or empty after cleaning.
+ */
+function cleanedInstructionText(value: unknown): string | null {
+  if (!isString(value)) return null;
+  const cleaned = stripHTMLTags(value).trim();
+  return cleaned.length === 0 ? null : cleaned;
 }
 
 /** Extracts servings count from recipeYield. */
