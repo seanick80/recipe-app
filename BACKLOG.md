@@ -108,6 +108,50 @@ Connect cert from a script crash).
 
 ## P1 — Medium priority (valuable, not blocking)
 
+### Re-import recipe from source URL
+Recipes imported from the web sometimes have incomplete data (e.g. missing
+instructions due to parser bugs like the HowToSection fix). Users currently
+have to delete the recipe and re-share it from Safari to re-import.
+
+Add a **"Re-import"** button on the recipe detail screen that re-fetches the
+source URL, re-parses, and shows a diff/review before overwriting.
+
+**Approach**: No browser logic or Share Extension needed — the recipe already
+stores `sourceURL`. The RN app can `fetch()` the URL directly, run it through
+`parseRecipeFromHTML()`, then present the ImportReview screen pre-filled with
+the new data alongside the existing recipe for comparison.
+
+**Implementation sketch**:
+- `RecipeDetailScreen` → "Re-import" button (only visible when `sourceURL` is
+  non-empty).
+- On tap: `fetch(sourceURL)` → `parseRecipeFromHTML(html, sourceURL)` →
+  navigate to a re-import review screen showing old vs new side-by-side.
+- User confirms → overwrite recipe fields + ingredients. Cancel → no-op.
+- Edge cases: source URL 404s, site changed structure, recipe was manually
+  edited after import (warn before overwriting).
+
+**Files to change**: `RecipeDetailScreen.tsx` (button), new
+`ReimportReviewScreen.tsx`, possibly `recipeImport.ts` (extract shared
+fetch+parse logic).
+
+### Improve grocery auto-categorization
+Too many manually-typed grocery items end up in "Other". The categorizer
+vocabulary needs expanding for common items that users type freehand.
+
+**Direction**: Audit the `groceryCategorizer.ts` keyword lists against real
+usage. Potential improvements:
+- Add missing common items (specific produce, proteins, pantry staples).
+- Fuzzy matching for misspellings (already exists in `fuzzyMatcher.ts` —
+  wire it into the categorizer pipeline).
+- Consider learning from user corrections: if a user manually re-categorizes
+  an item, store that mapping locally and prefer it next time.
+- Possibly add a "suggest category" prompt when an item lands in Other, to
+  collect training data.
+
+**Files to change**: `groceryCategorizer.ts` (vocabulary expansion),
+`groceryLogic.ts` (wire fuzzy matcher), possibly `GroceryItemEditModal.tsx`
+(category correction tracking).
+
 ### Auto-populated staples from purchase history
 "Remove Checked" in the grocery store is a natural purchase signal. Use
 it to build purchase history and auto-suggest staples.
@@ -121,10 +165,12 @@ it to build purchase history and auto-suggest staples.
 
 **Staple suggestion logic**:
 - Query archived items grouped by normalized name.
-- Compute frequency: `appearances / weeks_of_history`.
-- Items with frequency >= 0.6 AND not already in template →
-  "Suggested Staples" section in TemplateEditorView.
-- User taps "Add" to promote a suggestion to the template.
+- **Auto-promote to Staples**: if an item has been checked off **5+ times**
+  total, OR it's in the **top 12 most-purchased items**, automatically add
+  it to the Staples template (with a one-time notification so the user knows).
+- Items that don't meet auto-promote thresholds but have frequency >= 0.6
+  appear in a "Suggested Staples" section in TemplateEditorView.
+- User can demote/remove auto-promoted staples from the template if unwanted.
 
 **Files to change**: `GroceryItem.swift`, `GroceryItemRow.swift`,
 `ShoppingListDetailView.swift`, `ShoppingViewModel.swift`,
