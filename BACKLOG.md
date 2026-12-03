@@ -108,32 +108,6 @@ Connect cert from a script crash).
 
 ## P1 — Medium priority (valuable, not blocking)
 
-### Re-import recipe from source URL
-Recipes imported from the web sometimes have incomplete data (e.g. missing
-instructions due to parser bugs like the HowToSection fix). Users currently
-have to delete the recipe and re-share it from Safari to re-import.
-
-Add a **"Re-import"** button on the recipe detail screen that re-fetches the
-source URL, re-parses, and shows a diff/review before overwriting.
-
-**Approach**: No browser logic or Share Extension needed — the recipe already
-stores `sourceURL`. The RN app can `fetch()` the URL directly, run it through
-`parseRecipeFromHTML()`, then present the ImportReview screen pre-filled with
-the new data alongside the existing recipe for comparison.
-
-**Implementation sketch**:
-- `RecipeDetailScreen` → "Re-import" button (only visible when `sourceURL` is
-  non-empty).
-- On tap: `fetch(sourceURL)` → `parseRecipeFromHTML(html, sourceURL)` →
-  navigate to a re-import review screen showing old vs new side-by-side.
-- User confirms → overwrite recipe fields + ingredients. Cancel → no-op.
-- Edge cases: source URL 404s, site changed structure, recipe was manually
-  edited after import (warn before overwriting).
-
-**Files to change**: `RecipeDetailScreen.tsx` (button), new
-`ReimportReviewScreen.tsx`, possibly `recipeImport.ts` (extract shared
-fetch+parse logic).
-
 ### Grocery categorization: learn from user corrections
 Vocabulary expansion (incl. AU/UK names) and a conservative fuzzy-match
 fallback for misspellings landed in `recipe-app-rn/src/lib/groceryCategorizer.ts`
