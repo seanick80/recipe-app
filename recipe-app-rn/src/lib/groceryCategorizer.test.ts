@@ -79,4 +79,78 @@ describe('categorizeGroceryItem', () => {
       expect(categorizeGroceryItem('16-Oz (450G) Tomato Sauce')).toBe('Dry & Canned');
     });
   });
+
+  describe('expanded vocabulary (common freehand items that used to land in Other)', () => {
+    it.each([
+      ['capsicum', 'Produce'],
+      ['rocket', 'Produce'],
+      ['beetroot', 'Produce'],
+      ['spring onions', 'Produce'],
+      ['fresh coriander', 'Produce'],
+      ['natural yoghurt', 'Dairy'],
+      ['halloumi', 'Dairy'],
+      ['firm tofu', 'Dairy'],
+      ['creme fraiche', 'Dairy'],
+      ['beef mince', 'Meat'],
+      ['lamb chops', 'Meat'],
+      ['chicken thighs', 'Meat'],
+      ['barramundi', 'Meat'],
+      ['passata', 'Dry & Canned'],
+      ['coconut cream', 'Dry & Canned'],
+      ['tinned tomatoes', 'Dry & Canned'],
+      ['muesli', 'Dry & Canned'],
+      ['udon noodles', 'Dry & Canned'],
+      ['lollies', 'Snacks'],
+      ['salted peanuts', 'Snacks'],
+      ['corn chips', 'Snacks'],
+      ['soft drink', 'Beverages'],
+      ['cordial', 'Beverages'],
+      ['tahini', 'Condiments'],
+      ['gherkins', 'Condiments'],
+      ['black pepper', 'Spices'],
+      ['chilli flakes', 'Spices'],
+      ['ground ginger', 'Spices'],
+      ['dried oregano', 'Spices'],
+      ['dumplings', 'Frozen'],
+      ['ice', 'Frozen'],
+      ['toothpaste', 'Household'],
+      ['shampoo', 'Household'],
+      ['tin foil', 'Household'],
+      ['bin liners', 'Household'],
+      ['toilet roll', 'Household'],
+      ['toast', 'Bakery'],
+      ['birthday card', 'Household'],
+    ])('%s -> %s', (item, expected) => {
+      expect(categorizeGroceryItem(item)).toBe(expected);
+    });
+  });
+
+  describe('fuzzy fallback for misspellings', () => {
+    it.each([
+      ['brocoli', 'Produce'],
+      ['bannana', 'Produce'],
+      ['zuchini', 'Produce'],
+      ['tomatoe', 'Produce'],
+      ['milz', 'Dairy'],
+      ['yougurt', 'Dairy'],
+      ['sasuage', 'Meat'],
+      ['spagetti', 'Dry & Canned'],
+      ['ketchap', 'Condiments'],
+      ['tumeric', 'Spices'],
+    ])('%s -> %s', (item, expected) => {
+      expect(categorizeGroceryItem(item)).toBe(expected);
+    });
+
+    it.each(['stamps', 'envelopes', 'gift', 'lightswitch', 'xyz'])(
+      'leaves unrelated words in Other: %s',
+      (item) => {
+        expect(categorizeGroceryItem(item)).toBe('Other');
+      },
+    );
+
+    it('does not fuzzy-match across first letters', () => {
+      // "toast" is exact Bakery now, but "boast" must not drift to "roast"/"toast".
+      expect(categorizeGroceryItem('boast')).toBe('Other');
+    });
+  });
 });

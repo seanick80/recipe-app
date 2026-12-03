@@ -134,23 +134,16 @@ the new data alongside the existing recipe for comparison.
 `ReimportReviewScreen.tsx`, possibly `recipeImport.ts` (extract shared
 fetch+parse logic).
 
-### Improve grocery auto-categorization
-Too many manually-typed grocery items end up in "Other". The categorizer
-vocabulary needs expanding for common items that users type freehand.
-
-**Direction**: Audit the `groceryCategorizer.ts` keyword lists against real
-usage. Potential improvements:
-- Add missing common items (specific produce, proteins, pantry staples).
-- Fuzzy matching for misspellings (already exists in `fuzzyMatcher.ts` —
-  wire it into the categorizer pipeline).
-- Consider learning from user corrections: if a user manually re-categorizes
-  an item, store that mapping locally and prefer it next time.
-- Possibly add a "suggest category" prompt when an item lands in Other, to
+### Grocery categorization: learn from user corrections
+Vocabulary expansion (incl. AU/UK names) and a conservative fuzzy-match
+fallback for misspellings landed in `recipe-app-rn/src/lib/groceryCategorizer.ts`
+(2026-12-04). Remaining ideas:
+- Learn from user corrections: when a user manually re-categorizes an item
+  in `GroceryItemEditModal`, store `normalized name → category` locally
+  (new SQLite table) and consult it before the classifier at every call site
+  (`makeGroceryItem`, the edit modal, generate-from-recipes, recipe import).
+- Possibly a "suggest category" prompt when an item lands in Other, to
   collect training data.
-
-**Files to change**: `groceryCategorizer.ts` (vocabulary expansion),
-`groceryLogic.ts` (wire fuzzy matcher), possibly `GroceryItemEditModal.tsx`
-(category correction tracking).
 
 ### Auto-populated staples from purchase history
 "Remove Checked" in the grocery store is a natural purchase signal. Use
@@ -179,25 +172,6 @@ it to build purchase history and auto-suggest staples.
 **User context**: Nick uses "Remove Checked" while walking through the
 store to keep the view clear. This workflow naturally captures purchase
 events with no extra taps.
-
-### Re-seed grocery list with Staples
-There is currently **no way to re-populate a grocery list from the staples
-template** — you can build a template but not one-tap seed a fresh/active
-grocery list from it. Add an explicit "Add Staples" (or "Re-seed from
-template") action on the grocery list.
-
-- Action lives on the Grocery/Lists view: pick a `ShoppingTemplate` (default
-  to the primary staples template if one exists) → its `TemplateItem`s are
-  appended to the active `GroceryList` as `GroceryItem`s.
-- Skip items already present (match on normalized name) so re-seeding an
-  in-progress list doesn't create duplicates.
-- Carry over `category`/`unit`/`quantity` from the template item.
-- Related but distinct from *Auto-populated staples from purchase history*
-  above: that one *suggests* staples from history; this one just *seeds* a
-  list from an existing template on demand.
-
-**Files to change**: `GroceryListView.swift`, `ShoppingViewModel.swift`
-(or grocery VM), possibly `ShoppingTemplate` accessor for "primary" template.
 
 ### Server-side recipe backup
 Weekly automated backup of the recipe Postgres database. Protects
