@@ -322,6 +322,61 @@ func testServingsAndImageFormats() {
     }
 }
 
+func testHowToSectionInstructions() {
+    // HowToSection with nested HowToStep items (e.g. RecipeTinEats)
+    let html = """
+        <html><head><script type="application/ld+json">
+        {"@type":"Recipe","name":"Green Bean Casserole",
+         "recipeIngredient":["1 lb green beans","2 cups mushroom soup"],
+         "recipeInstructions":[
+           {"@type":"HowToSection","name":"Beans:",
+            "itemListElement":[
+              {"@type":"HowToStep","text":"Boil beans for 3 minutes."},
+              {"@type":"HowToStep","text":"Drain and pat dry."}
+            ]},
+           {"@type":"HowToSection","name":"Sauce:",
+            "itemListElement":[
+              {"@type":"HowToStep","text":"Melt butter in a pan."},
+              {"@type":"HowToStep","text":"Add mushroom soup and stir."}
+            ]}
+         ]}
+        </script></head><body></body></html>
+        """
+    if case .success(let recipe) = parseRecipeFromHTML(html) {
+        checkEqual(recipe.instructions.count, 4, "HowToSection: flattened step count")
+        checkEqual(recipe.instructions[0], "Boil beans for 3 minutes.", "HowToSection: step 1")
+        checkEqual(recipe.instructions[1], "Drain and pat dry.", "HowToSection: step 2")
+        checkEqual(recipe.instructions[2], "Melt butter in a pan.", "HowToSection: step 3")
+        checkEqual(recipe.instructions[3], "Add mushroom soup and stir.", "HowToSection: step 4")
+    } else {
+        check(false, "HowToSection should parse successfully")
+    }
+
+    // Mixed: HowToSection + standalone HowToStep
+    let mixedHTML = """
+        <html><head><script type="application/ld+json">
+        {"@type":"Recipe","name":"Mixed",
+         "recipeIngredient":["1 egg"],
+         "recipeInstructions":[
+           {"@type":"HowToStep","text":"Preheat oven."},
+           {"@type":"HowToSection","name":"Filling:",
+            "itemListElement":[
+              {"@type":"HowToStep","text":"Mix filling ingredients."}
+            ]},
+           {"@type":"HowToStep","text":"Serve warm."}
+         ]}
+        </script></head><body></body></html>
+        """
+    if case .success(let recipe) = parseRecipeFromHTML(mixedHTML) {
+        checkEqual(recipe.instructions.count, 3, "Mixed: total steps")
+        checkEqual(recipe.instructions[0], "Preheat oven.", "Mixed: standalone step")
+        checkEqual(recipe.instructions[1], "Mix filling ingredients.", "Mixed: section step")
+        checkEqual(recipe.instructions[2], "Serve warm.", "Mixed: trailing step")
+    } else {
+        check(false, "Mixed HowToSection should parse")
+    }
+}
+
 func testImportedRecipeCodable() {
     let recipe = ImportedRecipe(
         title: "Test",
@@ -353,6 +408,7 @@ func runRecipeSchemaParserTests() -> Bool {
     testDualUnitsInJSONLDImport()
     testDurationParsing()
     testServingsAndImageFormats()
+    testHowToSectionInstructions()
     testImportedRecipeCodable()
 
     return printTestSummary("RecipeSchemaParser Tests")

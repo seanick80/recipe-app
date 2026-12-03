@@ -363,21 +363,21 @@ private func extractInstructions(_ value: Any?) -> [String] {
     }
     if let arr = value as? [[String: Any]] {
         // HowToStep or HowToSection objects
-        return arr.compactMap { step in
-            if let text = step["text"] as? String {
-                return stripHTMLTags(text).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            if let name = step["name"] as? String {
-                return stripHTMLTags(name).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            // HowToSection with itemListElement
+        var results: [String] = []
+        for step in arr {
+            // HowToSection with nested steps — flatten into the results
             if let items = step["itemListElement"] as? [[String: Any]] {
-                return items.compactMap { $0["text"] as? String }
-                    .map { stripHTMLTags($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .joined(separator: "\n")
+                let sectionSteps = extractInstructions(items)
+                results.append(contentsOf: sectionSteps)
+            } else if let text = step["text"] as? String {
+                let cleaned = stripHTMLTags(text).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty { results.append(cleaned) }
+            } else if let name = step["name"] as? String {
+                let cleaned = stripHTMLTags(name).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty { results.append(cleaned) }
             }
-            return nil
-        }.filter { !$0.isEmpty }
+        }
+        return results
     }
     return []
 }
