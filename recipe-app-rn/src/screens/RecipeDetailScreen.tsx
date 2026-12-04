@@ -5,7 +5,14 @@ import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, Text, 
 
 import { WEB_BASE_URL } from '../config';
 import { useSync } from '../contexts/SyncContext';
-import { formatIngredient, isHttpUrl, parseTags, sortedIngredients } from '../lib/recipeFormat';
+import {
+  formatMinutesShort,
+  ingredientParts,
+  isHttpUrl,
+  parseInstructionSteps,
+  parseTags,
+  sortedIngredients,
+} from '../lib/recipeFormat';
 import { fetchAndParseRecipe } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
 import { localToDraft } from '../sync/recipeDraft';
@@ -15,12 +22,72 @@ type Props = NativeStackScreenProps<RecipesStackParamList, 'RecipeDetail'>;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <View className="mt-6">
-      <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">
+    <View className="mt-7">
+      <Text accessibilityRole="header" className="mb-3 text-lg font-bold text-foreground">
         {title}
       </Text>
       {children}
     </View>
+  );
+}
+
+function StatTile({ value, label }: { value: string; label: string }) {
+  return (
+    <View className="flex-1 items-center rounded-2xl bg-card px-1 py-3">
+      <Text className="text-lg font-bold text-foreground" numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text className="mt-0.5 text-xs text-muted-foreground">{label}</Text>
+    </View>
+  );
+}
+
+function IngredientRow({
+  amount,
+  label,
+  checked,
+  last,
+  onToggle,
+}: {
+  amount: string;
+  label: string;
+  checked: boolean;
+  last: boolean;
+  onToggle: () => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={[amount, label].filter((s) => s.length > 0).join(' ')}
+      onPress={onToggle}
+      className={`min-h-12 flex-row items-center px-3.5 py-2.5 active:opacity-70 ${
+        last ? '' : 'border-b border-border-subtle'
+      }`}
+    >
+      <View
+        className={`h-[22px] w-[22px] items-center justify-center rounded-full border-2 ${
+          checked ? 'border-primary bg-primary' : 'border-subtle-foreground'
+        }`}
+      >
+        {checked ? <Ionicons name="checkmark" size={13} color={colors.primaryForeground} /> : null}
+      </View>
+      {amount.length > 0 ? (
+        <Text
+          className={`ml-3 w-20 text-base font-semibold ${checked ? 'text-subtle-foreground' : 'text-primary'}`}
+        >
+          {amount}
+        </Text>
+      ) : null}
+      <Text
+        className={`flex-1 text-base ${amount.length > 0 ? '' : 'ml-3'} ${
+          checked ? 'text-subtle-foreground line-through' : 'text-foreground'
+        }`}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -35,6 +102,18 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
   const { getByLocalId, deleteRecipe, updateRecipe } = useSync();
   const recipe = getByLocalId(localId);
   const [reimporting, setReimporting] = useState(false);
+  // Ingredients ticked off while cooking, keyed "index:text" so an edit or
+  // re-import that changes a row drops its tick. Screen-local on
+  // purpose: it's a cooking aid, not recipe data, so it never syncs.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const toggleIngredient = useCallback((key: string) => {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   // Re-fetch + re-parse from the source URL, then review old-vs-new on the
   // ImportReview screen (re-import mode) before anything is overwritten.
@@ -133,66 +212,47 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
     );
   }
 
-  const meta = [
-    recipe.prep_time_minutes > 0 ? `Prep ${recipe.prep_time_minutes} min` : null,
-    recipe.cook_time_minutes > 0 ? `Cook ${recipe.cook_time_minutes} min` : null,
-    recipe.servings > 0 ? `${recipe.servings} servings` : null,
-    recipe.cuisine.trim() || null,
-    recipe.course.trim() || null,
-    recipe.difficulty.trim() || null,
-  ].filter((s): s is string => s !== null);
+  const eyebrow = [recipe.course.trim(), recipe.cuisine.trim()].filter((s) => s.length > 0).join(' · ');
+  const stats = [
+    recipe.prep_time_minutes > 0 ? { label: 'Prep', value: formatMinutesShort(recipe.prep_time_minutes) } : null,
+    recipe.cook_time_minutes > 0 ? { label: 'Cook', value: formatMinutesShort(recipe.cook_time_minutes) } : null,
+    recipe.servings > 0 ? { label: 'Serves', value: String(recipe.servings) } : null,
+    recipe.difficulty.trim() ? { label: 'Level', value: recipe.difficulty.trim() } : null,
+  ].filter((s): s is { label: string; value: string } => s !== null);
 
   const tags = parseTags(recipe.tags);
   const ingredients = sortedIngredients(recipe.ingredients);
+  const steps = parseInstructionSteps(recipe.instructions);
   const sourceUrl = recipe.source_url.trim();
 
   return (
-    <ScrollView className="flex-1 bg-card" contentContainerStyle={{ padding: 16 }}>
+    <ScrollView
+      className="flex-1 bg-background"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40 }}
+    >
+      {eyebrow.length > 0 ? (
+        <Text className="text-xs font-semibold uppercase tracking-wider text-primary">{eyebrow}</Text>
+      ) : null}
+      <Text accessibilityRole="header" className="mt-1.5 text-3xl font-bold leading-9 text-foreground">
+        {recipe.name}
+      </Text>
       {recipe.summary.trim().length > 0 ? (
-        <Text className="text-base leading-6 text-foreground">{recipe.summary}</Text>
+        <Text className="mt-2 text-base leading-6 text-muted-foreground">{recipe.summary}</Text>
       ) : null}
 
-      {meta.length > 0 ? <Text className="mt-3 text-sm text-muted-foreground">{meta.join(' · ')}</Text> : null}
-
-      {sourceUrl.length > 0 ? (
-        isHttpUrl(sourceUrl) ? (
-          <View className="mt-2">
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => Linking.openURL(sourceUrl)}
-              className="active:opacity-60"
-            >
-              <Text className="text-sm text-primary">Source: {sourceUrl}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Re-import from source"
-              disabled={reimporting}
-              onPress={onReimport}
-              className="mt-2 flex-row items-center self-start active:opacity-60"
-            >
-              {reimporting ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Ionicons name="refresh" size={16} color={colors.primary} />
-              )}
-              <Text className="ml-1 text-sm font-semibold text-primary">
-                {reimporting ? 'Re-importing…' : 'Re-import from source'}
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Text className="mt-2 text-sm text-muted-foreground">Source: {sourceUrl}</Text>
-        )
+      {stats.length > 0 ? (
+        <View className="mt-5 flex-row gap-2">
+          {stats.map((s) => (
+            <StatTile key={s.label} value={s.value} label={s.label} />
+          ))}
+        </View>
       ) : null}
 
       {tags.length > 0 ? (
-        <View className="mt-3 flex-row flex-wrap">
+        <View className="mt-4 flex-row flex-wrap gap-2">
           {tags.map((tag) => (
-            <Text
-              key={tag}
-              className="mb-2 mr-2 rounded-full bg-secondary px-3 py-1 text-xs text-muted-foreground"
-            >
+            <Text key={tag} className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground">
               {tag}
             </Text>
           ))}
@@ -201,18 +261,74 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
 
       {ingredients.length > 0 ? (
         <Section title="Ingredients">
-          {ingredients.map((ing, i) => (
-            <View key={`${ing.display_order}-${i}`} className="flex-row py-1">
-              <Text className="mr-2 text-subtle-foreground">•</Text>
-              <Text className="flex-1 text-base text-foreground">{formatIngredient(ing)}</Text>
+          <View className="overflow-hidden rounded-2xl bg-card">
+            {ingredients.map((ing, i) => {
+              const { amount, label } = ingredientParts(ing);
+              const tickKey = `${i}:${amount} ${label}`;
+              return (
+                <IngredientRow
+                  key={`${ing.display_order}-${i}`}
+                  amount={amount}
+                  label={label}
+                  checked={checked.has(tickKey)}
+                  last={i === ingredients.length - 1}
+                  onToggle={() => toggleIngredient(tickKey)}
+                />
+              );
+            })}
+          </View>
+        </Section>
+      ) : null}
+
+      {steps.length > 0 ? (
+        <Section title="Instructions">
+          {steps.map((step, i) => (
+            <View key={i} className={`flex-row ${i > 0 ? 'mt-4' : ''}`}>
+              <View className="h-7 w-7 items-center justify-center rounded-full bg-primary-soft">
+                <Text className="text-sm font-bold text-primary-soft-foreground">{i + 1}</Text>
+              </View>
+              <Text className="ml-3 mt-0.5 flex-1 text-base leading-6 text-foreground">{step}</Text>
             </View>
           ))}
         </Section>
       ) : null}
 
-      {recipe.instructions.trim().length > 0 ? (
-        <Section title="Instructions">
-          <Text className="text-base leading-6 text-foreground">{recipe.instructions}</Text>
+      {sourceUrl.length > 0 ? (
+        <Section title="Source">
+          <View className="rounded-2xl bg-card p-3.5">
+            {isHttpUrl(sourceUrl) ? (
+              <>
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => Linking.openURL(sourceUrl)}
+                  className="flex-row items-center active:opacity-60"
+                >
+                  <Ionicons name="link" size={16} color={colors.primary} />
+                  <Text className="ml-2 flex-1 text-sm text-primary" numberOfLines={1}>
+                    {sourceUrl}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Re-import from source"
+                  disabled={reimporting}
+                  onPress={onReimport}
+                  className="mt-3 h-11 flex-row items-center justify-center rounded-xl bg-primary-soft active:opacity-70"
+                >
+                  {reimporting ? (
+                    <ActivityIndicator size="small" color={colors.primarySoftForeground} />
+                  ) : (
+                    <Ionicons name="refresh" size={16} color={colors.primarySoftForeground} />
+                  )}
+                  <Text className="ml-1.5 text-sm font-semibold text-primary-soft-foreground">
+                    {reimporting ? 'Re-importing…' : 'Re-import from source'}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text className="text-sm text-muted-foreground">{sourceUrl}</Text>
+            )}
+          </View>
         </Section>
       ) : null}
     </ScrollView>
