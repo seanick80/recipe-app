@@ -22,6 +22,12 @@ class GroceryList(Base):
     __tablename__ = "grocery_lists"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("allowed_users.id"),
+        nullable=True,
+        index=True,
+    )
     name = Column(Text, nullable=False)
     created_at = Column(
         DateTime(timezone=True),
@@ -70,6 +76,12 @@ class ShoppingTemplate(Base):
     __tablename__ = "shopping_templates"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("allowed_users.id"),
+        nullable=True,
+        index=True,
+    )
     name = Column(Text, nullable=False)
     sort_order = Column(Integer, default=0)
     created_at = Column(

@@ -33,6 +33,52 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# --- Ownership scoping ---
+# Every grocery row belongs to the signed-in user (via the parent list/template
+# for items). Another user's id reads as "not found" — never 403 — so ids
+# don't leak across accounts. Mirrors recipes' `_active_recipes(db, user)`.
+
+
+def _owned_lists(db: Session, user: AllowedUser):
+    return db.query(GroceryList).filter(GroceryList.user_id == user.id)
+
+
+def _owned_templates(db: Session, user: AllowedUser):
+    return db.query(ShoppingTemplate).filter(ShoppingTemplate.user_id == user.id)
+
+
+def _get_owned_list(db: Session, user: AllowedUser, list_id: UUID) -> GroceryList:
+    grocery_list = _owned_lists(db, user).filter(GroceryList.id == list_id).first()
+    if not grocery_list:
+        raise HTTPException(status_code=404, detail="List not found")
+    return grocery_list
+
+
+def _get_owned_item(db: Session, user: AllowedUser, item_id: UUID) -> GroceryItem:
+    item = (
+        db.query(GroceryItem)
+        .join(GroceryList, GroceryItem.grocery_list_id == GroceryList.id)
+        .filter(GroceryItem.id == item_id, GroceryList.user_id == user.id)
+        .first()
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item
+
+
+def _get_owned_template(
+    db: Session,
+    user: AllowedUser,
+    template_id: UUID,
+) -> ShoppingTemplate:
+    template = (
+        _owned_templates(db, user).filter(ShoppingTemplate.id == template_id).first()
+    )
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return template
+
+
 # --- Grocery Lists ---
 
 
@@ -42,13 +88,15 @@ def list_grocery_lists(
     request: Request,
     fields: Optional[str] = Query(None),
     db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
 ) -> list:
-    """List grocery lists. Use ?fields=id,updated_at for lightweight sync."""
+    """List the user's grocery lists. Use ?fields=id,updated_at for sync."""
     if fields:
         requested = {f.strip() for f in fields.split(",")}
         if requested == {"id", "updated_at"}:
             rows = (
-                db.query(GroceryList.id, GroceryList.updated_at)
+                _owned_lists(db, user)
+                .with_entities(GroceryList.id, GroceryList.updated_at)
                 .order_by(GroceryList.updated_at.desc())
                 .all()
             )
@@ -58,11 +106,7 @@ def list_grocery_lists(
                 )
                 for row in rows
             ]
-    lists = (
-        db.query(GroceryList)
-        .order_by(GroceryList.created_at.desc())
-        .all()
-    )
+    lists = _owned_lists(db, user).order_by(GroceryList.created_at.desc()).all()
     return [
         GroceryListResponse.model_validate(gl).model_dump(mode="json")
         for gl in lists
@@ -75,15 +119,9 @@ def get_grocery_list(
     request: Request,
     list_id: UUID,
     db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryList:
-    grocery_list = (
-        db.query(GroceryList)
-        .filter(GroceryList.id == list_id)
-        .first()
-    )
-    if not grocery_list:
-        raise HTTPException(status_code=404, detail="List not found")
-    return grocery_list
+    return _get_owned_list(db, user, list_id)
 
 
 @router.post("/lists", response_model=GroceryListResponse, status_code=201)
@@ -92,9 +130,9 @@ def create_grocery_list(
     request: Request,
     data: GroceryListCreate,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryList:
-    grocery_list = GroceryList(name=data.name)
+    grocery_list = GroceryList(name=data.name, user_id=user.id)
     db.add(grocery_list)
     db.commit()
     db.refresh(grocery_list)
@@ -107,16 +145,9 @@ def delete_grocery_list(
     request: Request,
     list_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
-):
-    grocery_list = (
-        db.query(GroceryList)
-        .filter(GroceryList.id == list_id)
-        .first()
-    )
-    if not grocery_list:
-        raise HTTPException(status_code=404, detail="List not found")
-    db.delete(grocery_list)
+    user: AllowedUser = Depends(get_current_user),
+) -> None:
+    db.delete(_get_owned_list(db, user, list_id))
     db.commit()
 
 
@@ -129,15 +160,9 @@ def archive_grocery_list(
     request: Request,
     list_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryList:
-    grocery_list = (
-        db.query(GroceryList)
-        .filter(GroceryList.id == list_id)
-        .first()
-    )
-    if not grocery_list:
-        raise HTTPException(status_code=404, detail="List not found")
+    grocery_list = _get_owned_list(db, user, list_id)
     grocery_list.archived_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(grocery_list)
@@ -153,15 +178,9 @@ def restore_grocery_list(
     request: Request,
     list_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryList:
-    grocery_list = (
-        db.query(GroceryList)
-        .filter(GroceryList.id == list_id)
-        .first()
-    )
-    if not grocery_list:
-        raise HTTPException(status_code=404, detail="List not found")
+    grocery_list = _get_owned_list(db, user, list_id)
     grocery_list.archived_at = None
     db.commit()
     db.refresh(grocery_list)
@@ -182,15 +201,9 @@ def add_item(
     list_id: UUID,
     data: GroceryItemCreate,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryItem:
-    grocery_list = (
-        db.query(GroceryList)
-        .filter(GroceryList.id == list_id)
-        .first()
-    )
-    if not grocery_list:
-        raise HTTPException(status_code=404, detail="List not found")
+    grocery_list = _get_owned_list(db, user, list_id)
     item = GroceryItem(
         name=data.name,
         quantity=data.quantity,
@@ -217,15 +230,9 @@ def toggle_item(
     request: Request,
     item_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryItem:
-    item = (
-        db.query(GroceryItem)
-        .filter(GroceryItem.id == item_id)
-        .first()
-    )
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
+    item = _get_owned_item(db, user, item_id)
     item.is_checked = not item.is_checked
     item.grocery_list.updated_at = _now()
     db.commit()
@@ -240,16 +247,10 @@ def update_item(
     item_id: UUID,
     updates: GroceryItemPatch,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> GroceryItem:
     """Update item fields (name, quantity, unit, category, is_checked)."""
-    item = (
-        db.query(GroceryItem)
-        .filter(GroceryItem.id == item_id)
-        .first()
-    )
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
+    item = _get_owned_item(db, user, item_id)
 
     patch_data = updates.model_dump(exclude_unset=True)
     for key, value in patch_data.items():
@@ -267,15 +268,9 @@ def delete_item(
     request: Request,
     item_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
-):
-    item = (
-        db.query(GroceryItem)
-        .filter(GroceryItem.id == item_id)
-        .first()
-    )
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
+    user: AllowedUser = Depends(get_current_user),
+) -> None:
+    item = _get_owned_item(db, user, item_id)
     item.grocery_list.updated_at = _now()
     db.delete(item)
     db.commit()
@@ -290,13 +285,15 @@ def list_templates(
     request: Request,
     fields: Optional[str] = Query(None),
     db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
 ) -> list:
-    """List templates. Use ?fields=id,updated_at for lightweight sync."""
+    """List the user's templates. Use ?fields=id,updated_at for sync."""
     if fields:
         requested = {f.strip() for f in fields.split(",")}
         if requested == {"id", "updated_at"}:
             rows = (
-                db.query(ShoppingTemplate.id, ShoppingTemplate.updated_at)
+                _owned_templates(db, user)
+                .with_entities(ShoppingTemplate.id, ShoppingTemplate.updated_at)
                 .order_by(ShoppingTemplate.updated_at.desc())
                 .all()
             )
@@ -306,11 +303,7 @@ def list_templates(
                 )
                 for row in rows
             ]
-    templates = (
-        db.query(ShoppingTemplate)
-        .order_by(ShoppingTemplate.sort_order)
-        .all()
-    )
+    templates = _owned_templates(db, user).order_by(ShoppingTemplate.sort_order).all()
     return [
         ShoppingTemplateResponse.model_validate(t).model_dump(mode="json")
         for t in templates
@@ -326,18 +319,9 @@ def get_template(
     request: Request,
     template_id: UUID,
     db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
 ) -> ShoppingTemplate:
-    template = (
-        db.query(ShoppingTemplate)
-        .filter(ShoppingTemplate.id == template_id)
-        .first()
-    )
-    if not template:
-        raise HTTPException(
-            status_code=404,
-            detail="Template not found",
-        )
-    return template
+    return _get_owned_template(db, user, template_id)
 
 
 @router.post(
@@ -350,11 +334,12 @@ def create_template(
     request: Request,
     data: ShoppingTemplateCreate,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> ShoppingTemplate:
     template = ShoppingTemplate(
         name=data.name,
         sort_order=data.sort_order,
+        user_id=user.id,
     )
     for item in data.items:
         template.items.append(
@@ -382,18 +367,9 @@ def update_template(
     template_id: UUID,
     data: ShoppingTemplateCreate,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
+    user: AllowedUser = Depends(get_current_user),
 ) -> ShoppingTemplate:
-    template = (
-        db.query(ShoppingTemplate)
-        .filter(ShoppingTemplate.id == template_id)
-        .first()
-    )
-    if not template:
-        raise HTTPException(
-            status_code=404,
-            detail="Template not found",
-        )
+    template = _get_owned_template(db, user, template_id)
 
     template.name = data.name
     template.sort_order = data.sort_order
@@ -423,17 +399,7 @@ def delete_template(
     request: Request,
     template_id: UUID,
     db: Session = Depends(get_db),
-    _user: AllowedUser = Depends(get_current_user),
-):
-    template = (
-        db.query(ShoppingTemplate)
-        .filter(ShoppingTemplate.id == template_id)
-        .first()
-    )
-    if not template:
-        raise HTTPException(
-            status_code=404,
-            detail="Template not found",
-        )
-    db.delete(template)
+    user: AllowedUser = Depends(get_current_user),
+) -> None:
+    db.delete(_get_owned_template(db, user, template_id))
     db.commit()

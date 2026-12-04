@@ -47,6 +47,7 @@ CREATE TABLE ingredients (
 
 CREATE TABLE grocery_lists (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES allowed_users(id),
     name TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -68,6 +69,7 @@ CREATE TABLE grocery_items (
 
 CREATE TABLE shopping_templates (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES allowed_users(id),
     name TEXT NOT NULL,
     sort_order INTEGER DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -87,5 +89,7 @@ CREATE TABLE template_items (
 
 CREATE INDEX idx_recipes_user ON recipes(user_id);
 CREATE INDEX idx_ingredients_recipe ON ingredients(recipe_id);
+CREATE INDEX idx_grocery_lists_user ON grocery_lists(user_id);
+CREATE INDEX idx_shopping_templates_user ON shopping_templates(user_id);
 CREATE INDEX idx_grocery_items_list ON grocery_items(grocery_list_id);
 CREATE INDEX idx_template_items_template ON template_items(template_id);
