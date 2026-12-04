@@ -24,14 +24,14 @@ def test_get_grocery_list(client, auth_headers):
     )
     list_id = resp.json()["id"]
 
-    response = client.get(f"/api/v1/grocery/lists/{list_id}")
+    response = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["name"] == "My List"
 
 
-def test_grocery_list_not_found(client):
+def test_grocery_list_not_found(client, auth_headers):
     fake_id = str(uuid.uuid4())
-    response = client.get(f"/api/v1/grocery/lists/{fake_id}")
+    response = client.get(f"/api/v1/grocery/lists/{fake_id}", headers=auth_headers)
     assert response.status_code == 404
 
 
@@ -176,7 +176,7 @@ def test_list_templates(client, auth_headers):
         "sort_order": 1,
     }, headers=auth_headers)
 
-    response = client.get("/api/v1/grocery/templates")
+    response = client.get("/api/v1/grocery/templates", headers=auth_headers)
     assert response.status_code == 200
     assert len(response.json()) == 2
 
@@ -193,6 +193,7 @@ def test_get_template(client, auth_headers):
 
     response = client.get(
         f"/api/v1/grocery/templates/{template_id}",
+        headers=auth_headers,
     )
     assert response.status_code == 200
     assert response.json()["name"] == "Get Me"
@@ -244,6 +245,7 @@ def test_delete_template(client, auth_headers):
 
     get_resp = client.get(
         f"/api/v1/grocery/templates/{template_id}",
+        headers=auth_headers,
     )
     assert get_resp.status_code == 404
 
@@ -288,7 +290,7 @@ def test_item_add_bumps_parent_list_updated_at(client, auth_headers):
     )
     assert add.status_code == 201
 
-    after = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    after = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
     assert after > original
 
 
@@ -304,14 +306,14 @@ def test_item_toggle_bumps_parent_list_updated_at(client, auth_headers):
         json={"name": "Eggs"},
         headers=auth_headers,
     ).json()["id"]
-    before = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    before = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
 
     time.sleep(0.01)
     client.patch(
         f"/api/v1/grocery/items/{item_id}/toggle",
         headers=auth_headers,
     )
-    after = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    after = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
     assert after > before
 
 
@@ -327,7 +329,7 @@ def test_item_patch_bumps_parent_list_updated_at(client, auth_headers):
         json={"name": "Flour"},
         headers=auth_headers,
     ).json()["id"]
-    before = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    before = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
 
     time.sleep(0.01)
     client.patch(
@@ -335,7 +337,7 @@ def test_item_patch_bumps_parent_list_updated_at(client, auth_headers):
         json={"quantity": 5},
         headers=auth_headers,
     )
-    after = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    after = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
     assert after > before
 
 
@@ -351,14 +353,14 @@ def test_item_delete_bumps_parent_list_updated_at(client, auth_headers):
         json={"name": "Sugar"},
         headers=auth_headers,
     ).json()["id"]
-    before = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    before = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
 
     time.sleep(0.01)
     client.delete(
         f"/api/v1/grocery/items/{item_id}",
         headers=auth_headers,
     )
-    after = client.get(f"/api/v1/grocery/lists/{list_id}").json()["updated_at"]
+    after = client.get(f"/api/v1/grocery/lists/{list_id}", headers=auth_headers).json()["updated_at"]
     assert after > before
 
 
@@ -392,7 +394,7 @@ def test_lists_fields_sync_listing(client, auth_headers):
         json={"name": "L2"},
         headers=auth_headers,
     )
-    resp = client.get("/api/v1/grocery/lists?fields=id,updated_at")
+    resp = client.get("/api/v1/grocery/lists?fields=id,updated_at", headers=auth_headers)
     assert resp.status_code == 200
     rows = resp.json()
     assert len(rows) == 2
@@ -406,7 +408,7 @@ def test_templates_fields_sync_listing(client, auth_headers):
         json={"name": "T1", "sort_order": 0},
         headers=auth_headers,
     )
-    resp = client.get("/api/v1/grocery/templates?fields=id,updated_at")
+    resp = client.get("/api/v1/grocery/templates?fields=id,updated_at", headers=auth_headers)
     assert resp.status_code == 200
     rows = resp.json()
     assert len(rows) == 1
@@ -419,7 +421,7 @@ def test_lists_full_listing_unaffected_by_fields_absent(client, auth_headers):
         json={"name": "Full"},
         headers=auth_headers,
     )
-    resp = client.get("/api/v1/grocery/lists")
+    resp = client.get("/api/v1/grocery/lists", headers=auth_headers)
     assert resp.status_code == 200
     row = resp.json()[0]
     assert row["name"] == "Full"
