@@ -3,10 +3,15 @@ const fs = require('fs');
 
 const { addPodDeploymentTargetFix, MARKER } = require('./withPodDeploymentTarget');
 
-// The Podfile `expo prebuild` generates for SDK 57 (expo-template-bare-minimum@57).
-const TEMPLATE = fs.readFileSync(require.resolve('./__fixtures__/Podfile.sdk57'), 'utf8');
+// The Podfiles `expo prebuild` generates (expo-template-bare-minimum@57 / @58).
+const FIXTURES = {
+  'SDK 57': require.resolve('./__fixtures__/Podfile.sdk57'),
+  'SDK 58': require.resolve('./__fixtures__/Podfile.sdk58'),
+};
 
-describe('addPodDeploymentTargetFix', () => {
+describe.each(Object.entries(FIXTURES))('addPodDeploymentTargetFix (%s template)', (_sdk, fixture) => {
+  const TEMPLATE = fs.readFileSync(fixture, 'utf8');
+
   it('inserts the fix inside post_install, after react_native_post_install(...)', () => {
     const out = addPodDeploymentTargetFix(TEMPLATE);
     const postInstall = out.indexOf('post_install do |installer|');
