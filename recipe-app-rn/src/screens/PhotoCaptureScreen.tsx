@@ -167,13 +167,13 @@ export function PhotoCaptureScreen({ navigation }: Props) {
           className="items-center justify-center rounded-full border-4 border-white/80 bg-white/20 p-1 active:opacity-70"
           style={{ height: 72, width: 72 }}
         >
-          <View className="h-full w-full rounded-full bg-card" />
+          <View className="h-full w-full rounded-full bg-white" />
         </Pressable>
       </View>
 
       {busy ? (
         <View className="absolute inset-0 items-center justify-center bg-black/50">
-          <ActivityIndicator size="large" color={colors.primaryForeground} />
+          <ActivityIndicator size="large" color="#fff" />
           <Text className="mt-3 text-base text-white">Reading text…</Text>
         </View>
       ) : null}

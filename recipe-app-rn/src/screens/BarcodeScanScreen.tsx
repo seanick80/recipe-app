@@ -139,7 +139,7 @@ export function BarcodeScanScreen({ navigation }: Props) {
 
       {looking ? (
         <View className="absolute inset-0 items-center justify-center bg-black/50">
-          <ActivityIndicator size="large" color={colors.primaryForeground} />
+          <ActivityIndicator size="large" color="#fff" />
           <Text className="mt-3 text-base text-white">Looking up product…</Text>
         </View>
       ) : null}

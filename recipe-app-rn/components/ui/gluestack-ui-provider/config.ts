@@ -30,7 +30,7 @@ export const colors = {
     '--popover-foreground': '17 26 20',
     '--muted': '238 242 239',
     '--muted-foreground': '91 102 96',
-    '--subtle-foreground': '138 148 142',
+    '--subtle-foreground': '120 130 124',
     '--destructive': '198 40 40',
     '--destructive-soft': '253 236 236',
     '--success': '31 122 77',

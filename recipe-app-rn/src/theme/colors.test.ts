@@ -46,6 +46,8 @@ describe('palette', () => {
     ['primarySoftForeground', 'primarySoft'],
     ['secondaryForeground', 'secondary'],
     ['destructive', 'card'],
+    ['destructive', 'destructiveSoft'],
+    ['mutedForeground', 'secondary'],
     ['warningForeground', 'warningSoft'],
   ];
 
@@ -59,21 +61,28 @@ describe('palette', () => {
     }
   });
 
-  it('keeps placeholder/hint text distinguishable (3:1) on cards', () => {
-    for (const mode of MODES) {
-      const p = getPalette(mode);
-      expect(contrast(p.subtleForeground, p.card)).toBeGreaterThanOrEqual(3);
-    }
+  // subtle-foreground labels sit on both cards and the screen ground
+  // (grocery category headers, Settings section titles).
+  it.each(MODES)('keeps subtle text at 3:1 on card and background in %s mode', (mode) => {
+    const p = getPalette(mode);
+    expect(contrast(p.subtleForeground, p.card)).toBeGreaterThanOrEqual(3);
+    expect(contrast(p.subtleForeground, p.background)).toBeGreaterThanOrEqual(3);
   });
 });
 
 describe('color helpers', () => {
-  it('camel-cases CSS variable names', () => {
+  it('camel-cases CSS variable names, including digit segments', () => {
     expect(toCamelCase('--primary-soft-foreground')).toBe('primarySoftForeground');
+    expect(toCamelCase('--chart-1')).toBe('chart1');
   });
 
-  it('converts RGB triplets to hex, falling back on malformed input', () => {
+  it('converts RGB triplets to hex', () => {
     expect(rgbToHex('31 122 77')).toBe('#1f7a4d');
+    expect(rgbToHex('0 0 300')).toBe('#0000ff');
+  });
+
+  it('falls back to black for the wrong number of channels or non-numbers', () => {
+    expect(rgbToHex('1 2')).toBe('#000000');
     expect(rgbToHex('not a color')).toBe('#000000');
   });
 });

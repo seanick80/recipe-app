@@ -12,7 +12,7 @@ export type GluestackColors = Record<ColorName<keyof typeof colors.light>, strin
 
 /** '--primary-foreground' -> 'primaryForeground' */
 export function toCamelCase(str: string): string {
-  return str.replace(/^--/, '').replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return str.replace(/^--/, '').replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 }
 
 /** "23 23 23" -> "#171717" */

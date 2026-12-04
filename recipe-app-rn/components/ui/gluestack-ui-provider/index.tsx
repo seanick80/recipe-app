@@ -27,7 +27,9 @@ export function GluestackUIProvider({
   const { colorScheme, setColorScheme } = useColorScheme();
 
   useEffect(() => {
-    setColorScheme(mode);
+    // "system" is NativeWind's default; skip the call so a darkMode:"media" build never
+    // hits setColorScheme's manual-mode guard (it throws when darkMode is "media").
+    if (mode !== 'system') setColorScheme(mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
