@@ -108,30 +108,6 @@ Connect cert from a script crash).
 
 ## P1 — Medium priority (valuable, not blocking)
 
-### Upgrade RN app to Expo SDK 58 (UIScene, unpin Xcode)
-**Why**: `rn-ios-workflow` is pinned to `xcode: "26.6"` (#37/#38) because
-apps linked against the iOS 27 SDK must adopt the UIScene life cycle, and
-Expo SDK 57's iOS project is AppDelegate-only. Built with Xcode 27, the app
-traps at launch in `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`.
-The SDK 58 template adds a `SceneDelegate` plus a `UIApplicationSceneManifest`.
-Apple will eventually require the iOS 27 SDK for uploads (likely spring 2027),
-so this pin has a shelf life.
-
-**Do**: follow Expo's SDK 58 upgrade guide (`npx expo install expo@^58` then
-`npx expo install --fix`), including the React Native bump. Then:
-- Re-verify both Podfile plugins against the SDK 58 template Podfile:
-  `plugins/withModularHeaders.js`, and `plugins/withPodDeploymentTarget.js`,
-  whose test fixture is `plugins/__fixtures__/Podfile.sdk57`. Add an SDK 58 fixture.
-- Check that third-party native modules support SDK 58 and the New
-  Architecture: google-signin, expo-share-intent (its share extension must
-  still work under scenes), ML Kit text recognition, reanimated/worklets, and
-  gluestack/nativewind.
-- Make sure deep links / Google Sign-In URL handling still reach the app under
-  `SceneDelegate`, since `openURL` moves from the app delegate to the scene.
-
-**Done when**: `codemagic.yaml` is back to `xcode: latest`, the TestFlight build
-launches on iOS 27, and sign-in, share-to-import and barcode scan work on device.
-
 ### Give Recipe App its own Google OAuth config
 **Why**: the Recipe App uses Google OAuth clients from the Google Cloud
 project it shares with the Good Morning dashboard (the Raspberry Pi app),
