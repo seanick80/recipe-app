@@ -380,7 +380,12 @@ workflows:
       groups:
         - recipe_app_notifications
       node: 20.18.0
-      xcode: latest
+      # Pinned to Xcode 26 (iOS 26 SDK). Linking against the iOS 27 SDK (Xcode
+      # 27, what `latest` resolves to) makes UIKit require the UIScene life
+      # cycle, and Expo SDK 57's template has no SceneDelegate, so the app
+      # traps at launch in _UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption.
+      # Expo SDK 58 adds SceneDelegate; move back to `latest` after upgrading.
+      xcode: "26.6"
       cocoapods: default
       # Signing: two targets, two profiles (both done in the Apple console):
       #   - ios_rn_distribution_profile           → app  com.seanick80.recipeapp.rn
