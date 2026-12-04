@@ -8,7 +8,7 @@ import { useGrocery } from '../contexts/GroceryContext';
 import type { TemplateItem } from '../grocery/types';
 import { newLocalId } from '../lib/ids';
 import type { ShoppingStackParamList } from '../navigation/ShoppingStack';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<ShoppingStackParamList, 'TemplateEditor'>;
 
@@ -31,6 +31,7 @@ function toRow(item: TemplateItem): Row {
  * {@link useGrocery} `setTemplateItems` (blank-named rows dropped, order = index).
  */
 export function TemplateEditorScreen({ route, navigation }: Props) {
+  const colors = useThemeColors();
   const { templateId } = route.params;
   const { templates, setTemplateItems } = useGrocery();
   const template = templates.find((t) => t.id === templateId);
@@ -70,32 +71,32 @@ export function TemplateEditorScreen({ route, navigation }: Props) {
       title: template?.name ?? 'Staples',
       headerLeft: () => (
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => navigation.goBack()}>
-          <Text className="text-base text-app-text-secondary">Cancel</Text>
+          <Text className="text-base text-muted-foreground">Cancel</Text>
         </Pressable>
       ),
       headerRight: () => (
         <Pressable accessibilityRole="button" disabled={saving} onPress={onSave}>
-          <Text className="text-base font-semibold text-app-primary">Save</Text>
+          <Text className="text-base font-semibold text-primary">Save</Text>
         </Pressable>
       ),
     });
   }, [navigation, onSave, saving, template?.name]);
 
   return (
-    <ScrollView className="flex-1 bg-app-background" contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text className="mb-3 text-sm text-app-text-secondary">
+    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <Text className="mb-3 text-sm text-muted-foreground">
         Reusable staples you can add to any list in one tap.
       </Text>
 
       {rows.map((row, index) => (
-        <View key={row.id} className="mb-2 flex-row items-center rounded-lg border border-app-border bg-app-surface p-2">
+        <View key={row.id} className="mb-2 flex-row items-center rounded-lg border border-border bg-card p-2">
           <TextInput
             value={row.quantityText}
             onChangeText={(t) => setRow(index, { quantityText: t })}
             placeholder="Qty"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.subtleForeground}
             keyboardType="decimal-pad"
-            className="mr-2 w-14 rounded border border-app-border px-2 py-1.5 text-base text-app-text-primary"
+            className="mr-2 w-14 rounded border border-border px-2 py-1.5 text-base text-foreground"
           />
           <View className="mr-2 w-20">
             <UnitPicker value={row.unit} onChange={(u) => setRow(index, { unit: u })} context="shopping" />
@@ -104,18 +105,18 @@ export function TemplateEditorScreen({ route, navigation }: Props) {
             value={row.name}
             onChangeText={(t) => setRow(index, { name: t })}
             placeholder="staple"
-            placeholderTextColor={colors.textMuted}
-            className="flex-1 rounded border border-app-border px-2 py-1.5 text-base text-app-text-primary"
+            placeholderTextColor={colors.subtleForeground}
+            className="flex-1 rounded border border-border px-2 py-1.5 text-base text-foreground"
           />
           <Pressable accessibilityRole="button" accessibilityLabel="Remove" onPress={() => removeRow(index)} className="ml-2 active:opacity-50">
-            <Ionicons name="close-circle" size={22} color={colors.danger} />
+            <Ionicons name="close-circle" size={22} color={colors.destructive} />
           </Pressable>
         </View>
       ))}
 
       <Pressable accessibilityRole="button" onPress={addRow} className="mt-2 flex-row items-center active:opacity-60">
         <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-        <Text className="ml-1 font-semibold text-app-primary">Add staple</Text>
+        <Text className="ml-1 font-semibold text-primary">Add staple</Text>
       </Pressable>
     </ScrollView>
   );

@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 import { useAuth } from '../contexts/AuthContext';
 import { useSync } from '../contexts/SyncContext';
 import { fetchAndParseRecipe } from '../lib/recipeImport';
@@ -34,6 +34,7 @@ function RecipeRow({
   onPress: () => void;
   onLongPress: () => void;
 }) {
+  const colors = useThemeColors();
   const meta = [
     totalTimeMinutes(recipe) > 0 ? `${totalTimeMinutes(recipe)} min` : null,
     recipe.cuisine.trim() || null,
@@ -46,23 +47,23 @@ function RecipeRow({
       accessibilityRole="button"
       onPress={onPress}
       onLongPress={onLongPress}
-      className="border-b border-app-border-subtle px-4 py-3 active:bg-app-background"
+      className="border-b border-border-subtle px-4 py-3 active:bg-background"
     >
       <View className="flex-row items-center">
-        <Text className="flex-1 text-lg font-semibold text-app-text-primary" numberOfLines={1}>
+        <Text className="flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
           {recipe.name}
         </Text>
-        {recipe.needsSync ? <Ionicons name="cloud-upload-outline" size={16} color={colors.textMuted} /> : null}
+        {recipe.needsSync ? <Ionicons name="cloud-upload-outline" size={16} color={colors.subtleForeground} /> : null}
         {recipe.is_favorite ? (
           <Ionicons name="star" size={18} color={colors.warning} style={{ marginLeft: 6 }} />
         ) : null}
       </View>
       {recipe.summary.trim().length > 0 ? (
-        <Text className="mt-1 text-sm text-app-text-secondary" numberOfLines={2}>
+        <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={2}>
           {recipe.summary}
         </Text>
       ) : null}
-      {meta.length > 0 ? <Text className="mt-1 text-xs text-app-text-muted">{meta.join(' · ')}</Text> : null}
+      {meta.length > 0 ? <Text className="mt-1 text-xs text-subtle-foreground">{meta.join(' · ')}</Text> : null}
     </Pressable>
   );
 }
@@ -78,6 +79,7 @@ function CenteredMessage({ children }: { children: React.ReactNode }) {
  * writes without blocking the local view.
  */
 export function RecipeListScreen({ navigation }: Props) {
+  const colors = useThemeColors();
   const { token, isGuest } = useAuth();
   const { recipes, initializing, error, hasWriteFailures, syncNow, deleteRecipe } = useSync();
 
@@ -159,7 +161,7 @@ export function RecipeListScreen({ navigation }: Props) {
           )
         : undefined,
     });
-  }, [navigation, authed, openImport]);
+  }, [navigation, authed, openImport, colors]);
 
   const confirmDelete = useCallback(
     (recipe: LocalRecipe) => {
@@ -174,7 +176,7 @@ export function RecipeListScreen({ navigation }: Props) {
   if (isGuest || !token) {
     return (
       <CenteredMessage>
-        <Text className="text-center text-base text-app-text-secondary">
+        <Text className="text-center text-base text-muted-foreground">
           Sign in to browse recipes from the server.
         </Text>
       </CenteredMessage>
@@ -184,7 +186,7 @@ export function RecipeListScreen({ navigation }: Props) {
   if (initializing) {
     return (
       <CenteredMessage>
-        <ActivityIndicator size="large" color={colors.textPrimary} />
+        <ActivityIndicator size="large" color={colors.foreground} />
       </CenteredMessage>
     );
   }
@@ -192,12 +194,12 @@ export function RecipeListScreen({ navigation }: Props) {
   return (
     <View className="flex-1">
       {error ? (
-        <View className="bg-app-danger-bg px-4 py-2">
-          <Text className="text-center text-xs text-app-danger-strong">{error}</Text>
+        <View className="bg-destructive-soft px-4 py-2">
+          <Text className="text-center text-xs text-destructive">{error}</Text>
         </View>
       ) : hasWriteFailures ? (
-        <View className="bg-app-warning-bg-subtle px-4 py-2">
-          <Text className="text-center text-xs text-app-warning-text">
+        <View className="bg-warning-soft px-4 py-2">
+          <Text className="text-center text-xs text-warning-foreground">
             Some changes haven’t synced yet — will retry.
           </Text>
         </View>
@@ -217,7 +219,7 @@ export function RecipeListScreen({ navigation }: Props) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <CenteredMessage>
-            <Text className="text-center text-base text-app-text-secondary">
+            <Text className="text-center text-base text-muted-foreground">
               No recipes yet. Pull down to sync.
             </Text>
           </CenteredMessage>
@@ -229,9 +231,9 @@ export function RecipeListScreen({ navigation }: Props) {
           className="flex-1 justify-center bg-black/40 px-6"
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View className="rounded-2xl bg-app-surface p-5">
-            <Text className="text-lg font-semibold text-app-text-primary">Import from URL</Text>
-            <Text className="mt-1 text-sm text-app-text-secondary">
+          <View className="rounded-2xl bg-card p-5">
+            <Text className="text-lg font-semibold text-foreground">Import from URL</Text>
+            <Text className="mt-1 text-sm text-muted-foreground">
               Paste a link to a recipe page and we’ll pull out the ingredients and steps.
             </Text>
             <TextInput
@@ -241,15 +243,15 @@ export function RecipeListScreen({ navigation }: Props) {
                 if (importError) setImportError(null);
               }}
               placeholder="https://…"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.subtleForeground}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               editable={!importing}
               onSubmitEditing={() => void runImport()}
-              className="mt-4 rounded-lg border border-app-border-strong px-3 py-3 text-base text-app-text-primary"
+              className="mt-4 rounded-lg border border-input px-3 py-3 text-base text-foreground"
             />
-            {importError ? <Text className="mt-2 text-sm text-app-danger">{importError}</Text> : null}
+            {importError ? <Text className="mt-2 text-sm text-destructive">{importError}</Text> : null}
             <View className="mt-5 flex-row justify-end">
               <Pressable
                 accessibilityRole="button"
@@ -258,7 +260,7 @@ export function RecipeListScreen({ navigation }: Props) {
                 onPress={closeImport}
                 className="mr-6 active:opacity-60"
               >
-                <Text className={importing ? 'text-base text-app-text-disabled' : 'text-base text-app-text-secondary'}>Cancel</Text>
+                <Text className={importing ? 'text-base text-subtle-foreground' : 'text-base text-muted-foreground'}>Cancel</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -271,8 +273,8 @@ export function RecipeListScreen({ navigation }: Props) {
                 <Text
                   className={
                     importing || importUrl.trim().length === 0
-                      ? 'text-base text-app-text-muted'
-                      : 'text-base font-semibold text-app-primary'
+                      ? 'text-base text-subtle-foreground'
+                      : 'text-base font-semibold text-primary'
                   }
                 >
                   {importing ? 'Fetching…' : 'Import'}

@@ -9,14 +9,14 @@ import { formatIngredient, isHttpUrl, parseTags, sortedIngredients } from '../li
 import { fetchAndParseRecipe } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
 import { localToDraft } from '../sync/recipeDraft';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<RecipesStackParamList, 'RecipeDetail'>;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mt-6">
-      <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-app-text-muted">
+      <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">
         {title}
       </Text>
       {children}
@@ -30,6 +30,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * last sync. Editing lands in Phase 4.
  */
 export function RecipeDetailScreen({ route, navigation }: Props) {
+  const colors = useThemeColors();
   const { localId } = route.params;
   const { getByLocalId, deleteRecipe, updateRecipe } = useSync();
   const recipe = getByLocalId(localId);
@@ -116,18 +117,18 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
                 onPress={onDelete}
                 className="active:opacity-60"
               >
-                <Ionicons name="trash-outline" size={22} color={colors.danger} />
+                <Ionicons name="trash-outline" size={22} color={colors.destructive} />
               </Pressable>
             </View>
           )
         : undefined,
     });
-  }, [navigation, recipe, localId, onDelete, onShare]);
+  }, [navigation, recipe, localId, onDelete, onShare, colors]);
 
   if (!recipe) {
     return (
-      <View className="flex-1 items-center justify-center bg-app-surface px-8">
-        <Text className="text-center text-base text-app-text-secondary">This recipe is no longer available.</Text>
+      <View className="flex-1 items-center justify-center bg-card px-8">
+        <Text className="text-center text-base text-muted-foreground">This recipe is no longer available.</Text>
       </View>
     );
   }
@@ -146,12 +147,12 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
   const sourceUrl = recipe.source_url.trim();
 
   return (
-    <ScrollView className="flex-1 bg-app-surface" contentContainerStyle={{ padding: 16 }}>
+    <ScrollView className="flex-1 bg-card" contentContainerStyle={{ padding: 16 }}>
       {recipe.summary.trim().length > 0 ? (
-        <Text className="text-base leading-6 text-app-text-secondary-strong">{recipe.summary}</Text>
+        <Text className="text-base leading-6 text-foreground">{recipe.summary}</Text>
       ) : null}
 
-      {meta.length > 0 ? <Text className="mt-3 text-sm text-app-text-secondary">{meta.join(' · ')}</Text> : null}
+      {meta.length > 0 ? <Text className="mt-3 text-sm text-muted-foreground">{meta.join(' · ')}</Text> : null}
 
       {sourceUrl.length > 0 ? (
         isHttpUrl(sourceUrl) ? (
@@ -161,7 +162,7 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
               onPress={() => Linking.openURL(sourceUrl)}
               className="active:opacity-60"
             >
-              <Text className="text-sm text-app-primary">Source: {sourceUrl}</Text>
+              <Text className="text-sm text-primary">Source: {sourceUrl}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -175,13 +176,13 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
               ) : (
                 <Ionicons name="refresh" size={16} color={colors.primary} />
               )}
-              <Text className="ml-1 text-sm font-semibold text-app-primary">
+              <Text className="ml-1 text-sm font-semibold text-primary">
                 {reimporting ? 'Re-importing…' : 'Re-import from source'}
               </Text>
             </Pressable>
           </View>
         ) : (
-          <Text className="mt-2 text-sm text-app-text-secondary">Source: {sourceUrl}</Text>
+          <Text className="mt-2 text-sm text-muted-foreground">Source: {sourceUrl}</Text>
         )
       ) : null}
 
@@ -190,7 +191,7 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
           {tags.map((tag) => (
             <Text
               key={tag}
-              className="mb-2 mr-2 rounded-full bg-app-chip-bg px-3 py-1 text-xs text-app-text-secondary-mid"
+              className="mb-2 mr-2 rounded-full bg-secondary px-3 py-1 text-xs text-muted-foreground"
             >
               {tag}
             </Text>
@@ -202,8 +203,8 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
         <Section title="Ingredients">
           {ingredients.map((ing, i) => (
             <View key={`${ing.display_order}-${i}`} className="flex-row py-1">
-              <Text className="mr-2 text-app-text-muted">•</Text>
-              <Text className="flex-1 text-base text-app-text-body">{formatIngredient(ing)}</Text>
+              <Text className="mr-2 text-subtle-foreground">•</Text>
+              <Text className="flex-1 text-base text-foreground">{formatIngredient(ing)}</Text>
             </View>
           ))}
         </Section>
@@ -211,7 +212,7 @@ export function RecipeDetailScreen({ route, navigation }: Props) {
 
       {recipe.instructions.trim().length > 0 ? (
         <Section title="Instructions">
-          <Text className="text-base leading-6 text-app-text-body">{recipe.instructions}</Text>
+          <Text className="text-base leading-6 text-foreground">{recipe.instructions}</Text>
         </Section>
       ) : null}
     </ScrollView>

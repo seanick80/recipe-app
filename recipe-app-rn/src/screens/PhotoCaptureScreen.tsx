@@ -12,7 +12,7 @@ import { mlKitToOCRLines, type MLKitResult } from '../lib/ocrAdapter';
 import { runOCRPipeline, type OCRPipelineResult } from '../lib/ocrPipeline';
 import { navigationRef } from '../navigation/navigationRef';
 import type { ScanStackParamList } from '../navigation/ScanStack';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<ScanStackParamList, 'PhotoScan'>;
 
@@ -34,6 +34,7 @@ type Props = NativeStackScreenProps<ScanStackParamList, 'PhotoScan'>;
  * `src/lib/ocrPipeline.test.ts`.
  */
 export function PhotoCaptureScreen({ navigation }: Props) {
+  const colors = useThemeColors();
   const [permission, requestPermission] = useCameraPermissions();
   const { list, addItem } = useGrocery();
 
@@ -117,17 +118,17 @@ export function PhotoCaptureScreen({ navigation }: Props) {
   // --- permission gates (mirror BarcodeScanScreen) ---
   if (!permission) {
     return (
-      <View className="flex-1 items-center justify-center bg-app-background">
-        <ActivityIndicator size="large" color={colors.textPrimary} />
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator size="large" color={colors.foreground} />
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View className="flex-1 items-center justify-center bg-app-background px-8">
-        <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
-        <Text className="mt-4 text-center text-base text-app-text-secondary-mid">
+      <View className="flex-1 items-center justify-center bg-background px-8">
+        <Ionicons name="camera-outline" size={48} color={colors.subtleForeground} />
+        <Text className="mt-4 text-center text-base text-muted-foreground">
           {permission.canAskAgain
             ? 'Camera access is needed to scan recipes and lists.'
             : 'Camera access is off. Enable it in Settings to scan photos.'}
@@ -136,9 +137,9 @@ export function PhotoCaptureScreen({ navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             onPress={() => void requestPermission()}
-            className="mt-6 rounded-lg bg-app-surface-dark px-6 py-3 active:opacity-80"
+            className="mt-6 rounded-lg bg-primary px-6 py-3 active:opacity-80"
           >
-            <Text className="font-semibold text-white">Grant camera access</Text>
+            <Text className="font-semibold text-primary-foreground">Grant camera access</Text>
           </Pressable>
         ) : null}
       </View>
@@ -166,13 +167,13 @@ export function PhotoCaptureScreen({ navigation }: Props) {
           className="items-center justify-center rounded-full border-4 border-white/80 bg-white/20 p-1 active:opacity-70"
           style={{ height: 72, width: 72 }}
         >
-          <View className="h-full w-full rounded-full bg-app-surface" />
+          <View className="h-full w-full rounded-full bg-card" />
         </Pressable>
       </View>
 
       {busy ? (
         <View className="absolute inset-0 items-center justify-center bg-black/50">
-          <ActivityIndicator size="large" color={colors.textOnDark} />
+          <ActivityIndicator size="large" color={colors.primaryForeground} />
           <Text className="mt-3 text-base text-white">Reading text…</Text>
         </View>
       ) : null}
@@ -180,9 +181,9 @@ export function PhotoCaptureScreen({ navigation }: Props) {
       {/* Low-quality "retake?" sheet. */}
       <Modal visible={retake !== null} transparent animationType="slide" onRequestClose={reset}>
         <View className="flex-1 justify-end bg-black/40">
-          <View className="rounded-t-2xl bg-app-surface p-4">
-            <Text className="text-lg font-semibold text-app-text-primary">Hard to read</Text>
-            <Text className="mt-1 text-sm text-app-text-secondary">
+          <View className="rounded-t-2xl bg-card p-4">
+            <Text className="text-lg font-semibold text-foreground">Hard to read</Text>
+            <Text className="mt-1 text-sm text-muted-foreground">
               {retake?.quality.reason || 'The photo may be blurry or poorly lit.'} Retake for a better result?
             </Text>
             <View className="mt-4 flex-row justify-end gap-4">
@@ -195,10 +196,10 @@ export function PhotoCaptureScreen({ navigation }: Props) {
                 }}
                 className="px-3 py-2 active:opacity-60"
               >
-                <Text className="text-base text-app-text-secondary">Use anyway</Text>
+                <Text className="text-base text-muted-foreground">Use anyway</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={reset} className="px-3 py-2 active:opacity-60">
-                <Text className="text-base font-semibold text-app-primary">Retake</Text>
+                <Text className="text-base font-semibold text-primary">Retake</Text>
               </Pressable>
             </View>
           </View>
@@ -208,19 +209,19 @@ export function PhotoCaptureScreen({ navigation }: Props) {
       {/* Shopping-list review + list picker. */}
       <Modal visible={shoppingItems !== null} transparent animationType="slide" onRequestClose={reset}>
         <View className="flex-1 justify-end bg-black/40">
-          <View className="max-h-[85%] rounded-t-2xl bg-app-surface p-4">
-            <Text className="text-lg font-semibold text-app-text-primary">
+          <View className="max-h-[85%] rounded-t-2xl bg-card p-4">
+            <Text className="text-lg font-semibold text-foreground">
               {shoppingItems?.length ?? 0} item{(shoppingItems?.length ?? 0) === 1 ? '' : 's'} found
             </Text>
 
             <ScrollView className="my-3 max-h-40">
               {(shoppingItems ?? []).map((item, i) => (
-                <View key={`${item.name}-${i}`} className="flex-row justify-between border-b border-app-border-subtle py-1.5">
-                  <Text className="flex-1 text-sm text-app-text-body" numberOfLines={1}>
+                <View key={`${item.name}-${i}`} className="flex-row justify-between border-b border-border-subtle py-1.5">
+                  <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
                     {item.name}
                   </Text>
                   {item.quantity !== 1 || item.unit ? (
-                    <Text className="ml-3 text-sm text-app-text-muted">
+                    <Text className="ml-3 text-sm text-subtle-foreground">
                       {item.quantity}
                       {item.unit ? ` ${item.unit}` : ''}
                     </Text>
@@ -234,15 +235,15 @@ export function PhotoCaptureScreen({ navigation }: Props) {
               accessibilityLabel="Add all to shopping list"
               disabled={(shoppingItems?.length ?? 0) === 0}
               onPress={() => void addAllToList()}
-              className="mt-1 flex-row items-center justify-center rounded-lg bg-app-surface-dark px-4 py-3 active:opacity-80"
+              className="mt-1 flex-row items-center justify-center rounded-lg bg-primary px-4 py-3 active:opacity-80"
             >
-              <Ionicons name="add" size={18} color={colors.textOnDark} />
-              <Text className="ml-2 font-semibold text-white">Add all to shopping list</Text>
+              <Ionicons name="add" size={18} color={colors.primaryForeground} />
+              <Text className="ml-2 font-semibold text-primary-foreground">Add all to shopping list</Text>
             </Pressable>
 
             <View className="mt-3 flex-row justify-between">
               <Pressable accessibilityRole="button" onPress={reset} className="px-2 py-2 active:opacity-60">
-                <Text className="text-base text-app-primary">Scan another</Text>
+                <Text className="text-base text-primary">Scan another</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -252,7 +253,7 @@ export function PhotoCaptureScreen({ navigation }: Props) {
                 }}
                 className="px-2 py-2 active:opacity-60"
               >
-                <Text className="text-base text-app-text-secondary">Done</Text>
+                <Text className="text-base text-muted-foreground">Done</Text>
               </Pressable>
             </View>
           </View>

@@ -6,7 +6,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, View } f
 import { GroceryListBody } from '../components/GroceryListBody';
 import { useGrocery } from '../contexts/GroceryContext';
 import type { ShoppingStackParamList } from '../navigation/ShoppingStack';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<ShoppingStackParamList, 'ShoppingHome'>;
 
@@ -19,6 +19,7 @@ type Props = NativeStackScreenProps<ShoppingStackParamList, 'ShoppingHome'>;
  * {@link GroceryListBody}; the header "…" menu hosts the bulk actions.
  */
 export function ShoppingScreen({ navigation }: Props) {
+  const colors = useThemeColors();
   const { list, initializing, ensureDefaultTemplate, addStaples, removeChecked, clearItems } = useGrocery();
 
   const addStaplesToList = useCallback(async () => {
@@ -101,12 +102,12 @@ export function ShoppingScreen({ navigation }: Props) {
         </Pressable>
       ),
     });
-  }, [navigation, openActions]);
+  }, [navigation, openActions, colors]);
 
   if (initializing || !list) {
     return (
-      <View className="flex-1 items-center justify-center bg-app-background">
-        <ActivityIndicator size="large" color={colors.textPrimary} />
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator size="large" color={colors.foreground} />
       </View>
     );
   }

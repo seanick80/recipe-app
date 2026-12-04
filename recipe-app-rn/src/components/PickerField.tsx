@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 /**
  * A compact tap-to-open dropdown built from RN primitives + NativeWind (no
@@ -49,6 +49,7 @@ export function PickerField({
   accessibilityLabel,
   autoCapitalize,
 }: PickerFieldProps) {
+  const colors = useThemeColors();
   const [open, setOpen] = useState(false);
   const [customMode, setCustomMode] = useState(false);
 
@@ -56,15 +57,15 @@ export function PickerField({
 
   if (showText) {
     return (
-      <View className={`h-9 flex-row items-center rounded border border-app-border bg-app-surface px-2 ${triggerClassName}`}>
+      <View className={`h-9 flex-row items-center rounded border border-border bg-card px-2 ${triggerClassName}`}>
         <TextInput
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.subtleForeground}
           autoCapitalize={autoCapitalize}
           accessibilityLabel={accessibilityLabel}
-          className="flex-1 text-base text-app-text-primary"
+          className="flex-1 text-base text-foreground"
         />
         <Pressable
           accessibilityRole="button"
@@ -76,7 +77,7 @@ export function PickerField({
           }}
           className="ml-1 active:opacity-60"
         >
-          <Ionicons name="list" size={16} color={colors.textMuted} />
+          <Ionicons name="list" size={16} color={colors.subtleForeground} />
         </Pressable>
       </View>
     );
@@ -88,12 +89,12 @@ export function PickerField({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         onPress={() => setOpen(true)}
-        className="h-9 flex-row items-center justify-between rounded border border-app-border bg-app-surface px-2 active:bg-app-background"
+        className="h-9 flex-row items-center justify-between rounded border border-border bg-card px-2 active:bg-background"
       >
-        <Text className={`flex-1 text-base ${value ? 'text-app-text-primary' : 'text-app-text-muted'}`} numberOfLines={1}>
+        <Text className={`flex-1 text-base ${value ? 'text-foreground' : 'text-subtle-foreground'}`} numberOfLines={1}>
           {value || placeholder}
         </Text>
-        <Ionicons name="chevron-expand" size={14} color={colors.textMuted} />
+        <Ionicons name="chevron-expand" size={14} color={colors.subtleForeground} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -103,9 +104,9 @@ export function PickerField({
           onPress={() => setOpen(false)}
           className="flex-1 justify-center bg-black/40 px-8"
         >
-          <Pressable className="max-h-[70%] overflow-hidden rounded-xl bg-app-surface" onPress={() => {}}>
+          <Pressable className="max-h-[70%] overflow-hidden rounded-xl bg-card" onPress={() => {}}>
             {title ? (
-              <Text className="border-b border-app-border-subtle px-4 py-3 text-xs font-semibold uppercase tracking-wide text-app-text-muted">
+              <Text className="border-b border-border-subtle px-4 py-3 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">
                 {title}
               </Text>
             ) : null}
@@ -121,9 +122,9 @@ export function PickerField({
                       setCustomMode(false);
                       setOpen(false);
                     }}
-                    className="flex-row items-center justify-between px-4 py-3 active:bg-app-background"
+                    className="flex-row items-center justify-between px-4 py-3 active:bg-background"
                   >
-                    <Text className={`text-base ${opt ? 'text-app-text-primary' : 'text-app-text-muted'}`}>{opt || noneLabel}</Text>
+                    <Text className={`text-base ${opt ? 'text-foreground' : 'text-subtle-foreground'}`}>{opt || noneLabel}</Text>
                     {selected ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
                   </Pressable>
                 );
@@ -135,10 +136,10 @@ export function PickerField({
                     setCustomMode(true);
                     setOpen(false);
                   }}
-                  className="flex-row items-center border-t border-app-border-subtle px-4 py-3 active:bg-app-background"
+                  className="flex-row items-center border-t border-border-subtle px-4 py-3 active:bg-background"
                 >
                   <Ionicons name="create-outline" size={16} color={colors.primary} />
-                  <Text className="ml-2 text-base font-semibold text-app-primary">Other…</Text>
+                  <Text className="ml-2 text-base font-semibold text-primary">Other…</Text>
                 </Pressable>
               ) : null}
             </ScrollView>

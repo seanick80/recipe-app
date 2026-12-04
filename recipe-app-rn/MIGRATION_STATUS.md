@@ -27,6 +27,11 @@ menu, **Cancel buttons** (recipe/template editors), add-item **honors chosen cat
 and a **single-source design-token library** (#10) — `src/theme/tokens.js` (+`.d.ts`) wired
 into `tailwind.config.js` as `app-*` classes; **reskin = edit `tokens.js` only** (current
 change was zero-visual, just indirection).
+*Superseded 2026-12-04 ("Fresh Market" theme):* `tokens.js` and the `app-*` classes are
+gone. The palette lives in `components/ui/gluestack-ui-provider/config.ts` (light + dark
+CSS vars, ~16 semantic roles); use gluestack classes (`bg-card`, `text-muted-foreground`,
+`bg-primary`, …) and `useThemeColors()` from `src/theme/colors.ts` for raw color props.
+Dark mode follows the system (`userInterfaceStyle: automatic`).
 
 Landed 2026-07-20 (PR #20, ✅) — two more on-device Shopping fixes:
 - **Grocery sync-clobber #2 (#18):** the earlier #28 needsSync guard only protected the

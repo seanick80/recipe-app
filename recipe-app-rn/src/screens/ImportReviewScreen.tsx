@@ -12,7 +12,7 @@ type Props = NativeStackScreenProps<RecipesStackParamList, 'ImportReview'>;
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mt-6">
-      <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-app-text-muted">{title}</Text>
+      <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">{title}</Text>
       {children}
     </View>
   );
@@ -21,9 +21,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** A label/value row, mirroring the SwiftUI `LabeledContent` rows in the review sheet. */
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-row items-start justify-between border-b border-app-border-subtle py-2">
-      <Text className="mr-4 text-sm text-app-text-secondary">{label}</Text>
-      <Text className="flex-1 text-right text-sm text-app-text-primary" numberOfLines={2}>
+    <View className="flex-row items-start justify-between border-b border-border-subtle py-2">
+      <Text className="mr-4 text-sm text-muted-foreground">{label}</Text>
+      <Text className="flex-1 text-right text-sm text-foreground" numberOfLines={2}>
         {value}
       </Text>
     </View>
@@ -109,7 +109,7 @@ export function ImportReviewScreen({ route, navigation }: Props) {
           onPress={() => navigation.goBack()}
           className="active:opacity-60"
         >
-          <Text className="text-base text-app-text-secondary">{isReplace ? 'Cancel' : 'Discard'}</Text>
+          <Text className="text-base text-muted-foreground">{isReplace ? 'Cancel' : 'Discard'}</Text>
         </Pressable>
       ),
       headerRight: () => (
@@ -120,7 +120,7 @@ export function ImportReviewScreen({ route, navigation }: Props) {
           onPress={isReplace ? onReplace : onImport}
           className="active:opacity-60"
         >
-          <Text className={canSave ? 'text-base font-semibold text-app-primary' : 'text-base text-app-text-muted'}>
+          <Text className={canSave ? 'text-base font-semibold text-primary' : 'text-base text-subtle-foreground'}>
             {saveLabel}
           </Text>
         </Pressable>
@@ -139,13 +139,13 @@ export function ImportReviewScreen({ route, navigation }: Props) {
   ].filter((r): r is { label: string; value: string } => r !== null);
 
   return (
-    <ScrollView className="flex-1 bg-app-surface" contentContainerStyle={{ padding: 16 }}>
+    <ScrollView className="flex-1 bg-card" contentContainerStyle={{ padding: 16 }}>
       {isReplace ? (
         <Section title="Changes">
           {!reimport ? (
-            <Text className="text-base text-app-text-secondary">The saved recipe is no longer available.</Text>
+            <Text className="text-base text-muted-foreground">The saved recipe is no longer available.</Text>
           ) : reimport.changes.length === 0 ? (
-            <Text className="text-base text-app-text-secondary">
+            <Text className="text-base text-muted-foreground">
               The source page matches the saved recipe — nothing to update.
             </Text>
           ) : (
@@ -163,8 +163,8 @@ export function ImportReviewScreen({ route, navigation }: Props) {
       <Section title={`Ingredients (${recipe.ingredients.length})`}>
         {recipe.ingredients.map((ing, i) => (
           <View key={i} className="flex-row py-1">
-            <Text className="mr-2 text-app-text-muted">•</Text>
-            <Text className="flex-1 text-base text-app-text-body">{ing}</Text>
+            <Text className="mr-2 text-subtle-foreground">•</Text>
+            <Text className="flex-1 text-base text-foreground">{ing}</Text>
           </View>
         ))}
       </Section>
@@ -173,8 +173,8 @@ export function ImportReviewScreen({ route, navigation }: Props) {
         <Section title={`Instructions (${recipe.instructions.length} steps)`}>
           {recipe.instructions.map((step, i) => (
             <View key={i} className="flex-row py-1">
-              <Text className="mr-2 w-6 text-right text-app-text-muted">{i + 1}.</Text>
-              <Text className="flex-1 text-base text-app-text-body">{step}</Text>
+              <Text className="mr-2 w-6 text-right text-subtle-foreground">{i + 1}.</Text>
+              <Text className="flex-1 text-base text-foreground">{step}</Text>
             </View>
           ))}
         </Section>

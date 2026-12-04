@@ -19,7 +19,7 @@ import { fetchAndParseRecipe, mergeReimport } from '../lib/recipeImport';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
 import { emptyDraft, isDraftValid, localToDraft } from '../sync/recipeDraft';
 import type { RecipeInput } from '../sync/types';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<RecipesStackParamList, 'RecipeEdit'>;
 
@@ -89,6 +89,7 @@ function Field({
   autoCorrect?: boolean;
   keyboardType?: 'default' | 'url' | 'decimal-pad';
 }) {
+  const colors = useThemeColors();
   return (
     <Box className="mb-4">
       <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</Text>
@@ -98,7 +99,7 @@ function Field({
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.subtleForeground}
             {...rest}
           />
         </Textarea>
@@ -108,7 +109,7 @@ function Field({
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.subtleForeground}
             className="text-base"
             {...rest}
           />
@@ -133,6 +134,7 @@ function Stepper({
   min: number;
   max: number;
 }) {
+  const colors = useThemeColors();
   const set = (n: number) => onChange(Math.max(min, Math.min(max, n)));
   return (
     <HStack className="mb-4 items-center justify-between">
@@ -148,7 +150,7 @@ function Stepper({
           accessibilityLabel={`Decrease ${label}`}
           onPress={() => set(value - step)}
         >
-          <Ionicons name="remove" size={20} color={colors.textPrimary} />
+          <Ionicons name="remove" size={20} color={colors.foreground} />
         </Button>
         <Button
           size="icon"
@@ -158,7 +160,7 @@ function Stepper({
           accessibilityLabel={`Increase ${label}`}
           onPress={() => set(value + step)}
         >
-          <Ionicons name="add" size={20} color={colors.textPrimary} />
+          <Ionicons name="add" size={20} color={colors.foreground} />
         </Button>
       </HStack>
     </HStack>
@@ -179,6 +181,7 @@ function Stepper({
  * border/background) driven by GluestackUIProvider.
  */
 export function RecipeEditScreen({ route, navigation }: Props) {
+  const colors = useThemeColors();
   const { localId } = route.params;
   const { getByLocalId, createRecipe, updateRecipe } = useSync();
 
@@ -341,7 +344,7 @@ export function RecipeEditScreen({ route, navigation }: Props) {
             Re-fetches this recipe from its source URL and refreshes the steps, ingredients, and details below.
             Review, then Save.
           </Text>
-          {reimportError ? <Text className="mt-1 text-sm text-app-danger">{reimportError}</Text> : null}
+          {reimportError ? <Text className="mt-1 text-sm text-destructive">{reimportError}</Text> : null}
         </Box>
       ) : null}
 
@@ -365,7 +368,7 @@ export function RecipeEditScreen({ route, navigation }: Props) {
                 value={row.quantityText}
                 onChangeText={(t) => setIngredient(index, { quantityText: t })}
                 placeholder="Qty"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={colors.subtleForeground}
                 keyboardType="decimal-pad"
               />
             </Input>
@@ -380,7 +383,7 @@ export function RecipeEditScreen({ route, navigation }: Props) {
                 value={row.name}
                 onChangeText={(t) => setIngredient(index, { name: t })}
                 placeholder="ingredient"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={colors.subtleForeground}
               />
             </Input>
           </HStack>
@@ -389,7 +392,7 @@ export function RecipeEditScreen({ route, navigation }: Props) {
               value={row.notes}
               onChangeText={(t) => setIngredient(index, { notes: t })}
               placeholder="notes (optional)"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.subtleForeground}
               className="text-sm"
             />
           </Input>
@@ -403,13 +406,13 @@ export function RecipeEditScreen({ route, navigation }: Props) {
           </HStack>
           <HStack className="mt-2 justify-end">
             <Pressable accessibilityRole="button" accessibilityLabel="Move up" onPress={() => moveIngredient(index, -1)} className="mr-3 active:opacity-50">
-              <Ionicons name="arrow-up" size={18} color={colors.textSecondary} />
+              <Ionicons name="arrow-up" size={18} color={colors.mutedForeground} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Move down" onPress={() => moveIngredient(index, 1)} className="mr-3 active:opacity-50">
-              <Ionicons name="arrow-down" size={18} color={colors.textSecondary} />
+              <Ionicons name="arrow-down" size={18} color={colors.mutedForeground} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Remove ingredient" onPress={() => removeIngredient(index)} className="active:opacity-50">
-              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              <Ionicons name="trash-outline" size={18} color={colors.destructive} />
             </Pressable>
           </HStack>
         </Box>

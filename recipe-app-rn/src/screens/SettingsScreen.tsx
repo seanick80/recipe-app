@@ -7,7 +7,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSync } from '../contexts/SyncContext';
 import type { SettingsStackParamList } from '../navigation/SettingsStack';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 /** `Version 1.0.0 (build 102)` — build number is the CI-stamped CFBundleVersion. */
 function appVersionLabel(): string {
@@ -26,8 +26,8 @@ function formatSynced(iso: string | null): string {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mt-6">
-      <Text className="mb-2 px-4 text-xs font-semibold uppercase tracking-wide text-app-text-muted">{title}</Text>
-      <View className="border-y border-app-border-subtle bg-app-surface">{children}</View>
+      <Text className="mb-2 px-4 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">{title}</Text>
+      <View className="border-y border-border-subtle bg-card">{children}</View>
     </View>
   );
 }
@@ -45,20 +45,21 @@ function Row({
   destructive?: boolean;
   icon?: React.ComponentProps<typeof Ionicons>['name'];
 }) {
+  const colors = useThemeColors();
   const body = (
-    <View className="flex-row items-center justify-between border-b border-app-border-subtle px-4 py-3">
+    <View className="flex-row items-center justify-between border-b border-border-subtle px-4 py-3">
       <View className="flex-row items-center">
-        {icon ? <Ionicons name={icon} size={18} color={destructive ? colors.danger : colors.textSecondary} style={{ marginRight: 8 }} /> : null}
-        <Text className={destructive ? 'text-base text-app-danger' : 'text-base text-app-text-primary'}>{label}</Text>
+        {icon ? <Ionicons name={icon} size={18} color={destructive ? colors.destructive : colors.mutedForeground} style={{ marginRight: 8 }} /> : null}
+        <Text className={destructive ? 'text-base text-destructive' : 'text-base text-foreground'}>{label}</Text>
       </View>
-      {value !== undefined ? <Text className="text-base text-app-text-muted">{value}</Text> : null}
+      {value !== undefined ? <Text className="text-base text-subtle-foreground">{value}</Text> : null}
       {onPress && value === undefined && !destructive ? (
-        <Ionicons name="chevron-forward" size={18} color={colors.textDisabled} />
+        <Ionicons name="chevron-forward" size={18} color={colors.subtleForeground} />
       ) : null}
     </View>
   );
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} className="active:bg-app-background">
+    <Pressable accessibilityRole="button" onPress={onPress} className="active:bg-background">
       {body}
     </Pressable>
   ) : (
@@ -73,6 +74,7 @@ function Row({
  * sync sections.
  */
 export function SettingsScreen() {
+  const colors = useThemeColors();
   const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const { user, isGuest, signIn, signOut } = useAuth();
   const {
@@ -98,7 +100,7 @@ export function SettingsScreen() {
     );
 
   return (
-    <ScrollView className="flex-1 bg-app-background" contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ paddingBottom: 32 }}>
       <Section title="Account">
         {isGuest ? (
           <>
@@ -122,15 +124,15 @@ export function SettingsScreen() {
           <Row label="Force full sync" icon="cloud-download-outline" onPress={confirmForceSync} />
           {error ? (
             <View className="px-4 py-2">
-              <Text className="text-sm text-app-danger">{error}</Text>
+              <Text className="text-sm text-destructive">{error}</Text>
             </View>
           ) : hasWriteFailures ? (
             <View className="px-4 py-2">
-              <Text className="text-sm text-app-warning-text-soft">Some changes haven’t synced — will retry.</Text>
+              <Text className="text-sm text-warning-foreground">Some changes haven’t synced — will retry.</Text>
             </View>
           ) : lastResult ? (
             <View className="px-4 py-2">
-              <Text className="text-xs text-app-text-muted">
+              <Text className="text-xs text-subtle-foreground">
                 Last sync: {lastResult.pulledNew} new, {lastResult.pulledUpdated} updated,{' '}
                 {lastResult.pushed} pushed, {lastResult.conflictsResolved} conflicts.
               </Text>
@@ -147,9 +149,9 @@ export function SettingsScreen() {
             deletedRecipes.map((r) => (
               <View
                 key={r.localId}
-                className="flex-row items-center justify-between border-b border-app-border-subtle px-4 py-3"
+                className="flex-row items-center justify-between border-b border-border-subtle px-4 py-3"
               >
-                <Text className="flex-1 text-base text-app-text-secondary-strong" numberOfLines={1}>
+                <Text className="flex-1 text-base text-foreground" numberOfLines={1}>
                   {r.name || 'Untitled'}
                 </Text>
                 <Pressable
@@ -159,7 +161,7 @@ export function SettingsScreen() {
                   className="ml-3 flex-row items-center active:opacity-60"
                 >
                   <Ionicons name="arrow-undo-outline" size={18} color={colors.primary} />
-                  <Text className="ml-1 text-sm font-semibold text-app-primary">Restore</Text>
+                  <Text className="ml-1 text-sm font-semibold text-primary">Restore</Text>
                 </Pressable>
               </View>
             ))
