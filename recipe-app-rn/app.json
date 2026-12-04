@@ -53,7 +53,8 @@
           }
         }
       ],
-      "./plugins/withModularHeaders"
+      "./plugins/withModularHeaders",
+      "./plugins/withPodDeploymentTarget"
     ]
   }
 }
