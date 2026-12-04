@@ -5,6 +5,7 @@ import { ImportReviewScreen } from '../screens/ImportReviewScreen';
 import { RecipeDetailScreen } from '../screens/RecipeDetailScreen';
 import { RecipeEditScreen } from '../screens/RecipeEditScreen';
 import { RecipeListScreen } from '../screens/RecipeListScreen';
+import { useThemeColors } from '../theme/colors';
 
 /** Route params for the Recipes tab's native stack. */
 export type RecipesStackParamList = {
@@ -32,13 +33,31 @@ export type RecipesStackParamList = {
 const Stack = createNativeStackNavigator<RecipesStackParamList>();
 
 export function RecipesStack() {
+  const colors = useThemeColors();
+  // List + detail headers blend into the screen ground (no hairline), per the
+  // Fresh Market design; editor/review screens keep the default card header.
+  const blendedHeader = {
+    headerStyle: { backgroundColor: colors.background },
+    headerShadowVisible: false,
+  };
   return (
     <Stack.Navigator>
-      <Stack.Screen name="RecipesHome" component={RecipeListScreen} options={{ title: 'Recipes' }} />
+      <Stack.Screen
+        name="RecipesHome"
+        component={RecipeListScreen}
+        options={{
+          ...blendedHeader,
+          title: 'Recipes',
+          headerLargeTitle: true,
+          headerLargeTitleShadowVisible: false,
+        }}
+      />
       <Stack.Screen
         name="RecipeDetail"
         component={RecipeDetailScreen}
-        options={({ route }) => ({ title: route.params.name })}
+        // The screen renders the name as its own large title; `title` still
+        // labels the back button on screens pushed from here.
+        options={({ route }) => ({ ...blendedHeader, title: route.params.name, headerTitle: '' })}
       />
       <Stack.Screen
         name="RecipeEdit"

@@ -1,7 +1,10 @@
 import {
   formatIngredient,
+  formatMinutesShort,
   formatQuantity,
+  ingredientParts,
   isHttpUrl,
+  parseInstructionSteps,
   parseTags,
   sortedIngredients,
   totalTimeMinutes,
@@ -47,6 +50,19 @@ describe('sortedIngredients', () => {
   });
 });
 
+describe('formatMinutesShort', () => {
+  it.each([
+    [0, '0m'],
+    [15, '15m'],
+    [60, '1h'],
+    [75, '1h 15m'],
+    [135, '2h 15m'],
+    [14.6, '15m'],
+  ])('%s → %s', (input, expected) => {
+    expect(formatMinutesShort(input)).toBe(expected);
+  });
+});
+
 describe('formatQuantity', () => {
   it.each([
     [2, '2'],
@@ -75,6 +91,62 @@ describe('formatIngredient', () => {
   it('omits quantity when zero and unit when empty', () => {
     expect(formatIngredient(ingredient({ quantity: 0, unit: '', name: 'salt' }))).toBe('salt');
     expect(formatIngredient(ingredient({ quantity: 3, unit: '', name: 'eggs' }))).toBe('3 eggs');
+  });
+
+  it('keeps notes when the name is empty', () => {
+    expect(formatIngredient(ingredient({ name: '', notes: 'to taste' }))).toBe('2 cup (to taste)');
+  });
+});
+
+describe('ingredientParts', () => {
+  it('splits amount from name and notes', () => {
+    expect(ingredientParts(ingredient({ quantity: 2, unit: 'tbsp', name: 'olive oil', notes: 'extra virgin' }))).toEqual({
+      amount: '2 tbsp',
+      label: 'olive oil (extra virgin)',
+    });
+  });
+
+  it('gives an empty amount when there is no quantity or unit', () => {
+    expect(ingredientParts(ingredient({ quantity: 0, unit: '', name: 'salt' }))).toEqual({
+      amount: '',
+      label: 'salt',
+    });
+  });
+
+  it('keeps a unit-only amount', () => {
+    expect(ingredientParts(ingredient({ quantity: 0, unit: 'pinch', name: 'salt' })).amount).toBe('pinch');
+  });
+});
+
+describe('parseInstructionSteps', () => {
+  it('splits imported "1. …\\n\\n2. …" blocks and strips the numbers', () => {
+    expect(parseInstructionSteps('1. Heat the oven.\n\n2. Season the chicken.\n\n3. Roast.')).toEqual([
+      'Heat the oven.',
+      'Season the chicken.',
+      'Roast.',
+    ]);
+  });
+
+  it('splits a single hand-typed block per line', () => {
+    expect(parseInstructionSteps('Boil water\nAdd pasta\r\nDrain')).toEqual(['Boil water', 'Add pasta', 'Drain']);
+  });
+
+  it('joins wrapped lines inside a blank-line-separated step', () => {
+    expect(parseInstructionSteps('Mix the flour\nand sugar.\n\nBake.')).toEqual(['Mix the flour and sugar.', 'Bake.']);
+  });
+
+  it.each([
+    ['1) Chop', 'Chop'],
+    ['Step 2: Stir', 'Stir'],
+    ['step 3 Simmer', 'Simmer'],
+    ['2 eggs, beaten', '2 eggs, beaten'],
+    ['350°F oven', '350°F oven'],
+  ])('handles the prefix in %j', (input, expected) => {
+    expect(parseInstructionSteps(input)).toEqual([expected]);
+  });
+
+  it('returns nothing for blank instructions', () => {
+    expect(parseInstructionSteps('  \n\n ')).toEqual([]);
   });
 });
 

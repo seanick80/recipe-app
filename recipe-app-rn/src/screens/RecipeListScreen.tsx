@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -18,6 +19,7 @@ import {
 import { useThemeColors } from '../theme/colors';
 import { useAuth } from '../contexts/AuthContext';
 import { useSync } from '../contexts/SyncContext';
+import { ALL_CHIP, filterRecipes, recipeFilterChips } from '../lib/recipeFilter';
 import { fetchAndParseRecipe } from '../lib/recipeImport';
 import { totalTimeMinutes } from '../lib/recipeFormat';
 import type { RecipesStackParamList } from '../navigation/RecipesStack';
@@ -36,36 +38,108 @@ function RecipeRow({
 }) {
   const colors = useThemeColors();
   const meta = [
+    recipe.course.trim() || recipe.cuisine.trim() || null,
     totalTimeMinutes(recipe) > 0 ? `${totalTimeMinutes(recipe)} min` : null,
-    recipe.cuisine.trim() || null,
-    recipe.course.trim() || null,
-    recipe.servings > 0 ? `${recipe.servings} servings` : null,
+    recipe.servings > 0 ? `Serves ${recipe.servings}` : null,
   ].filter((s): s is string => s !== null);
+  const initial = recipe.name.trim().charAt(0).toUpperCase() || '?';
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityHint="Long-press to delete"
       onPress={onPress}
       onLongPress={onLongPress}
-      className="border-b border-border-subtle px-4 py-3 active:bg-background"
+      className="flex-row items-center rounded-2xl bg-card p-3.5 active:opacity-80"
+      style={CARD_SHADOW}
     >
-      <View className="flex-row items-center">
-        <Text className="flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
-          {recipe.name}
-        </Text>
-        {recipe.needsSync ? <Ionicons name="cloud-upload-outline" size={16} color={colors.subtleForeground} /> : null}
-        {recipe.is_favorite ? (
-          <Ionicons name="star" size={18} color={colors.warning} style={{ marginLeft: 6 }} />
+      <View className="h-14 w-14 items-center justify-center rounded-xl bg-primary-soft">
+        <Text className="text-xl font-bold text-primary-soft-foreground">{initial}</Text>
+      </View>
+      <View className="ml-3.5 flex-1">
+        <View className="flex-row items-center">
+          <Text className="shrink text-base font-semibold text-foreground" numberOfLines={1}>
+            {recipe.name}
+          </Text>
+          {recipe.is_favorite ? (
+            <Ionicons
+              name="star"
+              size={14}
+              color={colors.warning}
+              style={{ marginLeft: 6 }}
+              accessibilityLabel="Favorite"
+            />
+          ) : null}
+          {recipe.needsSync ? (
+            <Ionicons
+              name="cloud-upload-outline"
+              size={14}
+              color={colors.subtleForeground}
+              style={{ marginLeft: 6 }}
+              accessibilityLabel="Not synced yet"
+            />
+          ) : null}
+        </View>
+        {meta.length > 0 ? (
+          <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={1}>
+            {meta.join(' · ')}
+          </Text>
         ) : null}
       </View>
-      {recipe.summary.trim().length > 0 ? (
-        <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={2}>
-          {recipe.summary}
-        </Text>
-      ) : null}
-      {meta.length > 0 ? <Text className="mt-1 text-xs text-subtle-foreground">{meta.join(' · ')}</Text> : null}
+      <Ionicons name="chevron-forward" size={18} color={colors.subtleForeground} />
     </Pressable>
   );
+}
+
+// Soft lift for cards; invisible (and harmless) on the dark ground.
+const CARD_SHADOW = {
+  shadowColor: '#111a14',
+  shadowOpacity: 0.06,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 3 },
+} as const;
+
+function FilterChips({
+  chips,
+  active,
+  onSelect,
+}: {
+  chips: string[];
+  active: string;
+  onSelect: (chip: string) => void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
+    >
+      {chips.map((chip) => {
+        const selected = chip === active;
+        return (
+          <Pressable
+            key={chip}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => onSelect(chip)}
+            className={`h-9 justify-center rounded-full border px-4 active:opacity-70 ${
+              selected ? 'border-primary bg-primary' : 'border-border bg-card'
+            }`}
+          >
+            <Text
+              className={`text-sm font-semibold ${selected ? 'text-primary-foreground' : 'text-foreground'}`}
+            >
+              {chip}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function ListGap() {
+  return <View className="h-3" />;
 }
 
 function CenteredMessage({ children }: { children: React.ReactNode }) {
@@ -84,6 +158,17 @@ export function RecipeListScreen({ navigation }: Props) {
   const { recipes, initializing, error, hasWriteFailures, syncNow, deleteRecipe } = useSync();
 
   const authed = !!token && !isGuest;
+
+  // Search (native header search bar) + filter chips.
+  const [query, setQuery] = useState('');
+  const [chip, setChip] = useState(ALL_CHIP);
+  const chips = useMemo(() => recipeFilterChips(recipes), [recipes]);
+  // A chip can disappear (e.g. last favorite un-starred): fall back to All.
+  const activeChip = chips.includes(chip) ? chip : ALL_CHIP;
+  const visibleRecipes = useMemo(
+    () => filterRecipes(recipes, query, activeChip),
+    [recipes, query, activeChip],
+  );
 
   // Pull-to-refresh spinner state, kept local + distinct from the context's
   // global `syncing` flag. The RefreshControl must only spin for a refresh the
@@ -135,9 +220,18 @@ export function RecipeListScreen({ navigation }: Props) {
     }
   }, [importing, importUrl, navigation]);
 
-  // Header actions: "Import from URL" + "+" to create (authenticated users only).
+  // Header actions: "Import from URL" + "+" to create, and the native search
+  // bar (authenticated users only — guests see a sign-in gate).
   useLayoutEffect(() => {
     navigation.setOptions({
+      headerSearchBarOptions: authed
+        ? {
+            placeholder: 'Search recipes, ingredients',
+            hideWhenScrolling: false,
+            onChangeText: (e) => setQuery(e.nativeEvent.text),
+            onCancelButtonPress: () => setQuery(''),
+          }
+        : undefined,
       headerRight: authed
         ? () => (
             <View className="flex-row items-center">
@@ -153,9 +247,9 @@ export function RecipeListScreen({ navigation }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="New recipe"
                 onPress={() => navigation.navigate('RecipeEdit', {})}
-                className="active:opacity-60"
+                className="h-8 w-8 items-center justify-center rounded-full bg-primary active:opacity-70"
               >
-                <Ionicons name="add" size={28} color={colors.primary} />
+                <Ionicons name="add" size={22} color={colors.primaryForeground} />
               </Pressable>
             </View>
           )
@@ -192,21 +286,32 @@ export function RecipeListScreen({ navigation }: Props) {
   }
 
   return (
-    <View className="flex-1">
-      {error ? (
-        <View className="bg-destructive-soft px-4 py-2">
-          <Text className="text-center text-xs text-destructive">{error}</Text>
-        </View>
-      ) : hasWriteFailures ? (
-        <View className="bg-warning-soft px-4 py-2">
-          <Text className="text-center text-xs text-warning-foreground">
-            Some changes haven’t synced yet — will retry.
-          </Text>
-        </View>
-      ) : null}
+    <>
       <FlatList
-        data={recipes}
+        data={visibleRecipes}
         keyExtractor={(item) => item.localId}
+        // Lets the large title collapse and sit above the content on iOS.
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        // Banners live in the list header (not above the list) so the iOS large
+        // title still collapses — it needs the scroll view as the first child.
+        ListHeaderComponent={
+          <>
+            {error ? (
+              <View className="mb-3 rounded-xl bg-destructive-soft px-4 py-2.5">
+                <Text className="text-center text-xs text-destructive">{error}</Text>
+              </View>
+            ) : hasWriteFailures ? (
+              <View className="mb-3 rounded-xl bg-warning-soft px-4 py-2.5">
+                <Text className="text-center text-xs text-warning-foreground">
+                  Some changes haven’t synced yet — will retry.
+                </Text>
+              </View>
+            ) : null}
+            {chips.length > 1 ? <FilterChips chips={chips} active={activeChip} onSelect={setChip} /> : null}
+          </>
+        }
+        ItemSeparatorComponent={ListGap}
         renderItem={({ item }) => (
           <RecipeRow
             recipe={item}
@@ -220,11 +325,15 @@ export function RecipeListScreen({ navigation }: Props) {
         ListEmptyComponent={
           <CenteredMessage>
             <Text className="text-center text-base text-muted-foreground">
-              No recipes yet. Pull down to sync.
+              {recipes.length === 0 ? 'No recipes yet. Pull down to sync.' : 'No recipes match.'}
             </Text>
           </CenteredMessage>
         }
-        contentContainerStyle={recipes.length === 0 ? { flex: 1 } : undefined}
+        contentContainerStyle={
+          visibleRecipes.length === 0
+            ? { flexGrow: 1, padding: 16 }
+            : { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }
+        }
       />
       <Modal visible={importVisible} transparent animationType="fade" onRequestClose={closeImport}>
         <KeyboardAvoidingView
@@ -284,6 +393,6 @@ export function RecipeListScreen({ navigation }: Props) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </>
   );
 }
