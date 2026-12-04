@@ -202,8 +202,10 @@ are mocked in all three visual directions on the design canvas
 (https://claude.ai/artifact/7V51FqScj6yfDTje8uMgb3). Lists and detail must
 still look right with no photo — most recipes won't have one.
 
-**Phase 1 — imported hero (cheap)**: add `image_url` to `canonical.yaml` and
-propagate (sql, sqlalchemy, pydantic, typescript, expo-sqlite). Keep the
+**Phase 1 — imported hero (cheap)**: add `image_url` to `canonical.yaml` on
+the live surfaces (`sql`, `sqlalchemy`, `pydantic_response`, `typescript`;
+skip the archived `swiftdata`/`testfixtures`), then add it by hand to the RN
+expo-sqlite schema, which the schema-sync test doesn't cover. Keep the
 parsed URL on import and re-import; render via `expo-image` with disk cache.
 Hotlinked, so it can break: fall back to the no-photo layout.
 
@@ -217,9 +219,10 @@ before upload.
 Store files in object storage (e.g. GCS bucket or Cloudflare R2), keep only
 a key/URL on the recipe, upload via a server-issued signed URL. Model:
 `RecipeImage` (`id`, `recipe_id`, `storage_key`, `is_hero`, `step_index`
-nullable, `display_order`, `source_url`), max 10 per recipe. Offline: queue
-uploads in the sync outbox; keep a local file until the upload is
-confirmed. Then drop the unused `image_data` column.
+nullable, `display_order`, `source_url`), max 10 per recipe. Offline: there is
+no outbox today — sync pushes rows flagged `needsSync` (`syncService.ts`), so
+images need their own pending-upload state; keep the local file until the
+upload is confirmed. Then drop the unused `image_data` column.
 
 **Files to change**: `schema/canonical.yaml`, `server/models/recipe.py` +
 API schemas + a migration, `recipe-app-rn/src/types/recipe.ts`, the
