@@ -54,7 +54,8 @@
         }
       ],
       "./plugins/withModularHeaders",
-      "./plugins/withPodDeploymentTarget"
+      "./plugins/withPodDeploymentTarget",
+      "expo-status-bar"
     ]
   }
 }
