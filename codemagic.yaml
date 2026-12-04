@@ -434,7 +434,18 @@ workflows:
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "Using workspace=$WORKSPACE scheme=$SCHEME"
-          xcode-project build-ipa --workspace "$WORKSPACE" --scheme "$SCHEME"
+          # Keep the raw xcodebuild log (published as an artifact) and surface
+          # the real compiler errors in the step log — otherwise a failure only
+          # shows "Failed to archive" with exit 65.
+          LOG_DIR=/tmp/xcodebuild_logs
+          xcode-project build-ipa --workspace "$WORKSPACE" --scheme "$SCHEME" \
+            --log-path "$LOG_DIR" || {
+            RC=$?
+            echo "---- xcodebuild errors ----"
+            grep -h -E "error:|\*\* ARCHIVE FAILED|The following build commands failed" -A2 \
+              "$LOG_DIR"/*.log | head -80 || true
+            exit $RC
+          }
       - name: Publish to TestFlight
         # The IPA upload is the part that matters; internal testers get the
         # build as soon as it processes (export compliance is auto-answered via
@@ -461,6 +472,7 @@ workflows:
           }
     artifacts:
       - recipe-app-rn/ios/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
     publishing:
       email:
         recipients:
