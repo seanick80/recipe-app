@@ -186,17 +186,45 @@ stored recipe.
 `SharedLogic/UnitConverter.swift` (+ TestFixtures suite), possibly
 `SettingsView.swift` for a global default.
 
-### Recipe images: step photos + hero image
-Recipes imported from the web often have images. Currently
-`ImportedRecipe.imageURL` is extracted but never fetched or stored.
+### Recipe photos: hero image, photo management + storage
+No recipe surface can show or add a photo today. State as of 2026-12-04:
 
-- New `RecipeImage` model: `id`, `data`, `displayOrder`, `isHero`,
-  `stepIndex` (nullable), `sourceURL`.
-- **Import**: Fetch `imageURL` (hero) and `HowToStep.image` from JSON-LD.
-  Resize to 1200px wide, store as JPEG for cross-platform compat.
-- **Upload**: `PhotosPicker` or camera capture from edit screen.
-- **Storage**: Server-canonical. iOS caches locally via
-  `@Attribute(.externalStorage)`. Max 10 images per recipe.
+- RN `Recipe` type (`src/types/recipe.ts`) has no image field.
+- `recipeSchemaParser.ts` extracts the JSON-LD `image` URL on import, then
+  it is discarded.
+- `recipes.image_data` (`LargeBinary`) exists on the server but is marked
+  "not exposed in API responses" in `schema/canonical.yaml` — never synced.
+- The archived SwiftUI app rendered `imageData` as a hero but had no way to
+  set it (no picker).
+
+**Design**: photo states (with photo / no photo / "Add photo" empty slot)
+are mocked in all three visual directions on the design canvas
+(https://claude.ai/artifact/7V51FqScj6yfDTje8uMgb3). Lists and detail must
+still look right with no photo — most recipes won't have one.
+
+**Phase 1 — imported hero (cheap)**: add `image_url` to `canonical.yaml` and
+propagate (sql, sqlalchemy, pydantic, typescript, expo-sqlite). Keep the
+parsed URL on import and re-import; render via `expo-image` with disk cache.
+Hotlinked, so it can break: fall back to the no-photo layout.
+
+**Phase 2 — photo management**: on the edit screen, add / replace / remove
+the hero from camera or library (`expo-image-picker`), plus optional step
+photos (`HowToStep.image` on import). Resize client-side to ~1200px JPEG
+before upload.
+
+**Storage decision (needed before phase 2)**: don't use the Postgres
+`image_data` blob — it bloats the Neon free tier and every sync payload.
+Store files in object storage (e.g. GCS bucket or Cloudflare R2), keep only
+a key/URL on the recipe, upload via a server-issued signed URL. Model:
+`RecipeImage` (`id`, `recipe_id`, `storage_key`, `is_hero`, `step_index`
+nullable, `display_order`, `source_url`), max 10 per recipe. Offline: queue
+uploads in the sync outbox; keep a local file until the upload is
+confirmed. Then drop the unused `image_data` column.
+
+**Files to change**: `schema/canonical.yaml`, `server/models/recipe.py` +
+API schemas + a migration, `recipe-app-rn/src/types/recipe.ts`, the
+expo-sqlite schema and sync layer, `RecipeDetailScreen.tsx`,
+`RecipeEditScreen.tsx`, `RecipeListScreen.tsx` (thumbnails), import code.
 
 ### Recipe-in-shopping-scan detection
 When user photographs a recipe from the "Scan Shopping List" button,
