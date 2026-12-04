@@ -132,6 +132,46 @@ so this pin has a shelf life.
 **Done when**: `codemagic.yaml` is back to `xcode: latest`, the TestFlight build
 launches on iOS 27, and sign-in, share-to-import and barcode scan work on device.
 
+### Give Recipe App its own Google OAuth config
+**Why**: the Recipe App uses Google OAuth clients from the Google Cloud
+project it shares with the Good Morning dashboard (the Raspberry Pi app),
+project number `972511622379`. The consent screen, quotas, allowed users and
+any credential rotation are all coupled to the other app.
+
+**Where the IDs live today**:
+- RN app: `recipe-app-rn/src/config.ts` has `IOS_CLIENT_ID` and `WEB_CLIENT_ID`
+  (the server client, passed as `webClientId`). `recipe-app-rn/app.json` has the
+  google-signin plugin's `iosUrlScheme`, the reversed iOS client ID.
+- Server: `server/config.py` reads `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
+  `GOOGLE_IOS_CLIENT_ID` (with a hard-coded default). `server/auth.py` and
+  `server/routers/auth_routes.py` verify tokens against these, as do the Cloud
+  Run env vars.
+- Archived SwiftUI app (`RecipeApp/`: `project.yml`, `Info.plist`,
+  `AuthService.swift`, `ServerConfig.swift`). Leave it unless it's revived.
+- Docs: root `CLAUDE.md` (iOS Client ID), `docs/ARCHITECTURE.md`,
+  `recipe-app-rn/MIGRATION_STATUS.md`.
+
+**Do**:
+1. Create a Recipe App project (or at least a separate OAuth consent screen)
+   in Google Cloud. Then create OAuth clients: a Web client for the server
+   (with the web callback redirect URIs), an iOS client for bundle
+   `com.seanick80.recipeapp.rn`, and an Android client for package
+   `com.seanick80.recipeapp.rn` plus the signing SHA-1.
+2. Server: set the new IDs and secret in the Cloud Run env. To avoid locking out
+   existing sessions and builds during cutover, accept **both** old and new
+   audiences when verifying ID tokens, then drop the old ones.
+3. RN app: update `IOS_CLIENT_ID`, `WEB_CLIENT_ID` and `iosUrlScheme`, then ship a
+   TestFlight build.
+4. Web frontend: switch the OAuth login and callback to the new Web client.
+5. Remove the old clients from the shared project once nothing uses them.
+
+**Decide**: does the Cloud Run backend (`recipe-api-972511622379…run.app`) also
+move out of the shared project, or only the OAuth config? Moving the backend
+changes the API URL in `recipe-app-rn/src/config.ts` too.
+
+**Done when**: web, iOS and Android sign-in work with the new clients, and
+nothing references the dashboard project's OAuth clients.
+
 ### Grocery categorization: learn from user corrections
 Vocabulary expansion (incl. AU/UK names) and a conservative fuzzy-match
 fallback for misspellings landed in `recipe-app-rn/src/lib/groceryCategorizer.ts`
