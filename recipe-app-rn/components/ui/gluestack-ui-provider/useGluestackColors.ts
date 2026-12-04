@@ -1,82 +1,74 @@
 import { useColorScheme } from 'nativewind';
 import { colors } from './config';
 
-/**
- * Convert CSS variable name to camelCase
- * Example: '--primary-foreground' -> 'primaryForeground'
- */
-function toCamelCase(str: string): string {
-  return str
-    .replace(/^--/, '') // Remove leading --
-    .replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()); // Convert -x to X
+/** '--primary-soft-foreground' -> 'primarySoftForeground', at the type level. */
+type CamelCase<S extends string> = S extends `${infer Head}-${infer Tail}`
+  ? `${Head}${Capitalize<CamelCase<Tail>>}`
+  : S;
+type ColorName<K> = K extends `--${infer Rest}` ? CamelCase<Rest> : never;
+
+/** Hex value for every palette variable, keyed by camelCase name. */
+export type GluestackColors = Record<ColorName<keyof typeof colors.light>, string>;
+
+/** '--primary-foreground' -> 'primaryForeground' */
+export function toCamelCase(str: string): string {
+  return str.replace(/^--/, '').replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 }
 
-/**
- * Convert RGB string "23 23 23" to hex "#171717"
- */
-function rgbToHex(rgbString: string): string {
+/** "23 23 23" -> "#171717" */
+export function rgbToHex(rgbString: string): string {
   const parts = rgbString.trim().split(/\s+/);
   if (parts.length !== 3) return '#000000';
-
-  const [r, g, b] = parts.map((s) => {
-    const num = parseInt(s, 10);
-    return isNaN(num) ? 0 : num;
-  });
-
-  const toHex = (n: number) =>
-    Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  const toHex = (s: string): string => {
+    const n = parseInt(s, 10);
+    return (Number.isNaN(n) ? 0 : Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0');
+  };
+  return `#${parts.map(toHex).join('')}`;
 }
 
-/**
- * Hook to get all gluestack colors as hex values
- * Automatically converts all CSS variables to camelCase
- * Returns a dynamic object with all colors
- *
- * Usage: const colors = useGluestackColors();
- *          colors.primary -> '#171717'
- *          colors.primaryForeground -> '#fafafa'
- *          colors.forest -> '#228b22' (if you add --forest to config)
- */
-export function useGluestackColors(): Record<string, string> {
-  const { colorScheme } = useColorScheme();
-  const theme = colors[colorScheme || 'light'];
-
-  // Dynamically convert all CSS variables to camelCase hex colors
+function buildPalette(mode: 'light' | 'dark'): GluestackColors {
   const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(colors[mode])) {
+    result[toCamelCase(key)] = rgbToHex(value);
+  }
+  return result as GluestackColors;
+}
 
-  Object.entries(theme).forEach(([key, value]) => {
-    const camelKey = toCamelCase(key);
-    result[camelKey] = rgbToHex(value as string);
-  });
+// Computed once per mode: the palette is static.
+const palettes = { light: buildPalette('light'), dark: buildPalette('dark') };
 
-  return result;
+/** Hex palette for the given mode (for non-hook callers and tests). */
+export function getPalette(mode: 'light' | 'dark'): GluestackColors {
+  return palettes[mode];
 }
 
 /**
- * Hook to get calendar theme object for react-native-calendars
- * Automatically maps all available colors
+ * Theme-aware hex colors for props that can't take a className
+ * (Ionicons `color`, ActivityIndicator, placeholderTextColor, navigation).
+ *   const colors = useGluestackColors(); colors.mutedForeground -> '#5b6660'
  */
+export function useGluestackColors(): GluestackColors {
+  const { colorScheme } = useColorScheme();
+  return palettes[colorScheme === 'dark' ? 'dark' : 'light'];
+}
+
+/** Theme object for react-native-calendars. */
 export function useCalendarTheme(): Record<string, string> {
   const palette = useGluestackColors();
-
   return {
-    backgroundColor: palette.background || '#ffffff',
-    calendarBackground: palette.background || '#ffffff',
-    textSectionTitleColor: palette.mutedForeground || '#737373',
-    selectedDayBackgroundColor: palette.primary || '#171717',
-    selectedDayTextColor: palette.primaryForeground || '#fafafa',
-    todayTextColor: palette.primary || '#171717',
-    todayBackgroundColor: palette.accent || '#f7f7f7',
-    dayTextColor: palette.foreground || '#0a0a0a',
-    textDisabledColor: palette.mutedForeground || '#737373',
-    dotColor: palette.primary || '#171717',
-    selectedDotColor: palette.primaryForeground || '#fafafa',
-    arrowColor: palette.foreground || '#0a0a0a',
-    monthTextColor: palette.foreground || '#0a0a0a',
-    indicatorColor: palette.primary || '#171717',
+    backgroundColor: palette.background,
+    calendarBackground: palette.background,
+    textSectionTitleColor: palette.mutedForeground,
+    selectedDayBackgroundColor: palette.primary,
+    selectedDayTextColor: palette.primaryForeground,
+    todayTextColor: palette.primary,
+    todayBackgroundColor: palette.accent,
+    dayTextColor: palette.foreground,
+    textDisabledColor: palette.subtleForeground,
+    dotColor: palette.primary,
+    selectedDotColor: palette.primaryForeground,
+    arrowColor: palette.foreground,
+    monthTextColor: palette.foreground,
+    indicatorColor: palette.primary,
   };
 }
-
-// Type helper - you can use this to get typed colors if needed
-export type GluestackColors = ReturnType<typeof useGluestackColors>;

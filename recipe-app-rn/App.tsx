@@ -16,7 +16,7 @@ import { initDebugLogPersistence } from './src/lib/debugLogInit';
 import { navigationRef } from './src/navigation/navigationRef';
 import { RootTabs } from './src/navigation/RootTabs';
 import { LoginScreen } from './src/screens/LoginScreen';
-import { colors } from './src/theme/tokens';
+import { useNavigationTheme, useThemeColors } from './src/theme/colors';
 
 // Make the debug log durable BEFORE anything renders: hydrate pre-crash entries,
 // install the SQLite sink, and register the global JS error handler.
@@ -43,12 +43,14 @@ function logRouteChange(state: NavigationState | undefined): void {
  * out of their local view.
  */
 function AppContent() {
+  const colors = useThemeColors();
+  const navigationTheme = useNavigationTheme();
   const { status, needsReauth } = useAuth();
 
   if (status === 'loading') {
     return (
-      <View className="flex-1 items-center justify-center bg-app-surface">
-        <ActivityIndicator size="large" color={colors.textPrimary} />
+      <View className="flex-1 items-center justify-center bg-card">
+        <ActivityIndicator size="large" color={colors.foreground} />
       </View>
     );
   }
@@ -60,8 +62,8 @@ function AppContent() {
   return (
     <View className="flex-1">
       {needsReauth ? (
-        <View className="bg-app-warning-bg px-4 py-2">
-          <Text className="text-center text-xs text-app-warning-text">
+        <View className="bg-warning-soft px-4 py-2">
+          <Text className="text-center text-xs text-warning-foreground">
             Your session needs attention — sign in again from Settings.
           </Text>
         </View>
@@ -69,7 +71,7 @@ function AppContent() {
       <View className="flex-1">
         <GroceryProvider>
           <SyncProvider>
-            <NavigationContainer ref={navigationRef} onStateChange={logRouteChange}>
+            <NavigationContainer ref={navigationRef} theme={navigationTheme} onStateChange={logRouteChange}>
               <RootTabs />
             </NavigationContainer>
             {/* Route Android/iOS shares into the import review flow. Mounted
@@ -86,7 +88,7 @@ export default function App() {
   return (
     <ShareIntentProvider>
       <SafeAreaProvider>
-        <GluestackUIProvider mode="light">
+        <GluestackUIProvider mode="system">
           <AuthProvider>
             <AppContent />
             <StatusBar style="auto" />

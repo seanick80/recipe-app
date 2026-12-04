@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal, Pressable, Text, TextInput, View } from 'react-native';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 /**
  * A small single-field text prompt built from RN primitives + NativeWind.
@@ -25,6 +25,7 @@ export function PromptModal({
   onSubmit: (value: string) => void;
   onCancel: () => void;
 }) {
+  const colors = useThemeColors();
   const [text, setText] = useState(initialValue);
   // Reset the field to `initialValue` on each open, by adjusting state during
   // render on the open transition (the React-recommended alternative to an
@@ -52,24 +53,24 @@ export function PromptModal({
         onPress={onCancel}
         className="flex-1 justify-center bg-black/40 px-8"
       >
-        <Pressable className="rounded-xl bg-app-surface p-4" onPress={() => {}}>
-          <Text className="mb-3 text-base font-semibold text-app-text-primary">{title}</Text>
+        <Pressable className="rounded-xl bg-card p-4" onPress={() => {}}>
+          <Text className="mb-3 text-base font-semibold text-foreground">{title}</Text>
           <TextInput
             value={text}
             onChangeText={setText}
             placeholder={placeholder}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.subtleForeground}
             autoFocus
             onSubmitEditing={submit}
             returnKeyType="done"
-            className="rounded border border-app-border bg-app-surface px-3 py-2 text-base text-app-text-primary"
+            className="rounded border border-border bg-card px-3 py-2 text-base text-foreground"
           />
           <View className="mt-4 flex-row justify-end gap-4">
             <Pressable accessibilityRole="button" onPress={onCancel} className="px-2 py-1 active:opacity-60">
-              <Text className="text-base text-app-text-secondary">Cancel</Text>
+              <Text className="text-base text-muted-foreground">Cancel</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={submit} className="px-2 py-1 active:opacity-60">
-              <Text className="text-base font-semibold text-app-primary">{confirmLabel}</Text>
+              <Text className="text-base font-semibold text-primary">{confirmLabel}</Text>
             </Pressable>
           </View>
         </Pressable>

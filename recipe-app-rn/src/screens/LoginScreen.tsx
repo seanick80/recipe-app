@@ -3,9 +3,10 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '../contexts/AuthContext';
 import { ApiError } from '../lib/apiClient';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 export function LoginScreen() {
+  const colors = useThemeColors();
   const { signIn, continueAsGuest } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,24 +29,24 @@ export function LoginScreen() {
   }
 
   return (
-    <View className="flex-1 items-center justify-center bg-app-surface px-8">
-      <Text className="text-3xl font-bold text-app-text-primary">Recipe App</Text>
-      <Text className="mt-2 text-center text-base text-app-text-secondary">
+    <View className="flex-1 items-center justify-center bg-card px-8">
+      <Text className="text-3xl font-bold text-foreground">Recipe App</Text>
+      <Text className="mt-2 text-center text-base text-muted-foreground">
         Sign in to browse your recipes.
       </Text>
 
-      {error ? <Text className="mt-6 text-center text-sm text-app-danger">{error}</Text> : null}
+      {error ? <Text className="mt-6 text-center text-sm text-destructive">{error}</Text> : null}
 
       <Pressable
         accessibilityRole="button"
         disabled={busy}
         onPress={handleSignIn}
-        className="mt-8 w-full flex-row items-center justify-center rounded-xl bg-app-surface-dark px-6 py-4 active:opacity-80"
+        className="mt-8 w-full flex-row items-center justify-center rounded-xl bg-primary px-6 py-4 active:opacity-80"
       >
         {busy ? (
-          <ActivityIndicator color={colors.textOnDark} />
+          <ActivityIndicator color={colors.primaryForeground} />
         ) : (
-          <Text className="text-base font-semibold text-white">Sign in with Google</Text>
+          <Text className="text-base font-semibold text-primary-foreground">Sign in with Google</Text>
         )}
       </Pressable>
 
@@ -55,7 +56,7 @@ export function LoginScreen() {
         onPress={continueAsGuest}
         className="mt-4 px-6 py-3 active:opacity-60"
       >
-        <Text className="text-base text-app-text-secondary">Continue without signing in</Text>
+        <Text className="text-base text-muted-foreground">Continue without signing in</Text>
       </Pressable>
     </View>
   );

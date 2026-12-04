@@ -5,7 +5,7 @@ import type { GroceryItem } from '../grocery/types';
 import { categorizeGroceryItem } from '../lib/groceryCategorizer';
 import { CategoryPicker } from './CategoryPicker';
 import { UnitPicker } from './UnitPicker';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 /**
  * Add/edit sheet for a single grocery-list item (name / quantity / unit /
@@ -33,6 +33,7 @@ export function GroceryItemEditModal({
   /** Remove this item from the list (parent confirms + deletes + closes). Edit mode only. */
   onDelete: (item: GroceryItem) => void;
 }) {
+  const colors = useThemeColors();
   const [name, setName] = useState('');
   const [qty, setQty] = useState('');
   const [unit, setUnit] = useState('');
@@ -82,37 +83,37 @@ export function GroceryItemEditModal({
         onPress={onCancel}
         className="flex-1 justify-center bg-black/40 px-8"
       >
-        <Pressable className="rounded-xl bg-app-surface p-4" onPress={() => {}}>
-          <Text className="mb-3 text-base font-semibold text-app-text-primary">
+        <Pressable className="rounded-xl bg-card p-4" onPress={() => {}}>
+          <Text className="mb-3 text-base font-semibold text-foreground">
             {mode === 'add' ? 'Add item' : 'Edit item'}
           </Text>
 
-          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-app-text-muted">Name</Text>
+          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">Name</Text>
           <TextInput
             value={name}
             onChangeText={setName}
             placeholder="Item name"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.subtleForeground}
             autoFocus
             returnKeyType="done"
             onSubmitEditing={submit}
-            className="mb-3 rounded border border-app-border bg-app-surface px-3 py-2 text-base text-app-text-primary"
+            className="mb-3 rounded border border-border bg-card px-3 py-2 text-base text-foreground"
           />
 
-          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-app-text-muted">Quantity</Text>
+          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">Quantity</Text>
           <View className="mb-3 flex-row items-center">
             <TextInput
               value={qty}
               onChangeText={setQty}
               placeholder="Qty"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.subtleForeground}
               keyboardType="decimal-pad"
-              className="w-16 rounded border border-app-border bg-app-surface px-3 py-2 text-base text-app-text-primary"
+              className="w-16 rounded border border-border bg-card px-3 py-2 text-base text-foreground"
             />
             <UnitPicker value={unit} onChange={setUnit} context="shopping" triggerClassName="ml-2 flex-1" />
           </View>
 
-          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-app-text-muted">Category</Text>
+          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">Category</Text>
           <CategoryPicker value={category} onChange={setCategory} triggerClassName="mb-1" />
 
           <View className="mt-4 flex-row items-center justify-between">
@@ -123,17 +124,17 @@ export function GroceryItemEditModal({
                 onPress={() => item && onDelete(item)}
                 className="px-2 py-1 active:opacity-60"
               >
-                <Text className="text-base font-semibold text-app-danger">Delete</Text>
+                <Text className="text-base font-semibold text-destructive">Delete</Text>
               </Pressable>
             ) : (
               <View />
             )}
             <View className="flex-row gap-4">
               <Pressable accessibilityRole="button" onPress={onCancel} className="px-2 py-1 active:opacity-60">
-                <Text className="text-base text-app-text-secondary">Cancel</Text>
+                <Text className="text-base text-muted-foreground">Cancel</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={submit} className="px-2 py-1 active:opacity-60">
-                <Text className="text-base font-semibold text-app-primary">Save</Text>
+                <Text className="text-base font-semibold text-primary">Save</Text>
               </Pressable>
             </View>
           </View>

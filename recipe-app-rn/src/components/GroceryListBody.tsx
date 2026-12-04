@@ -8,7 +8,7 @@ import type { GroceryItem } from '../grocery/types';
 import { newLocalId } from '../lib/ids';
 import { formatQuantity } from '../lib/recipeFormat';
 import { GroceryItemEditModal } from './GroceryItemEditModal';
-import { colors } from '../theme/tokens';
+import { useThemeColors } from '../theme/colors';
 
 function amount(item: GroceryItem): string {
   const qty = item.quantity > 0 ? formatQuantity(item.quantity) : '';
@@ -26,8 +26,9 @@ function ItemRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const colors = useThemeColors();
   return (
-    <View className="flex-row items-center border-b border-app-border-subtle">
+    <View className="flex-row items-center border-b border-border-subtle">
       {/* Distinct hit-target: the checkbox toggles complete… */}
       <Pressable
         accessibilityRole="checkbox"
@@ -40,7 +41,7 @@ function ItemRow({
         <Ionicons
           name={item.isChecked ? 'checkmark-circle' : 'ellipse-outline'}
           size={22}
-          color={item.isChecked ? colors.success : colors.textDisabled}
+          color={item.isChecked ? colors.success : colors.subtleForeground}
         />
       </Pressable>
       {/* …and tapping the body opens the edit sheet (long-press still deletes). */}
@@ -49,16 +50,16 @@ function ItemRow({
         accessibilityLabel={`Edit ${item.name}`}
         onPress={onEdit}
         onLongPress={onDelete}
-        className="flex-1 flex-row items-center py-3 pr-4 active:bg-app-background"
+        className="flex-1 flex-row items-center py-3 pr-4 active:bg-background"
       >
         <Text
-          className={`flex-1 text-base ${item.isChecked ? 'text-app-text-muted line-through' : 'text-app-text-primary'}`}
+          className={`flex-1 text-base ${item.isChecked ? 'text-subtle-foreground line-through' : 'text-foreground'}`}
           numberOfLines={1}
         >
           {item.name}
         </Text>
         {amount(item).length > 0 ? (
-          <Text className={`ml-2 text-sm ${item.isChecked ? 'text-app-text-disabled' : 'text-app-text-secondary'}`}>
+          <Text className={`ml-2 text-sm ${item.isChecked ? 'text-subtle-foreground' : 'text-muted-foreground'}`}>
             {amount(item)}
           </Text>
         ) : null}
@@ -88,6 +89,7 @@ function blankItem(id: string): GroceryItem {
  * list via {@link useGrocery}.
  */
 export function GroceryListBody() {
+  const colors = useThemeColors();
   const { list, addItem, updateItem, toggleItem, deleteItem, setAllChecked } = useGrocery();
   const listId = list?.id ?? '';
 
@@ -117,8 +119,8 @@ export function GroceryListBody() {
 
   if (!list) {
     return (
-      <View className="flex-1 items-center justify-center bg-app-surface px-8">
-        <Text className="text-center text-base text-app-text-secondary">This list is no longer available.</Text>
+      <View className="flex-1 items-center justify-center bg-card px-8">
+        <Text className="text-center text-base text-muted-foreground">This list is no longer available.</Text>
       </View>
     );
   }
@@ -130,30 +132,30 @@ export function GroceryListBody() {
   const allChecked = allItemsChecked(list.items);
 
   return (
-    <View className="flex-1 bg-app-surface">
-      <View className="flex-row items-center justify-between border-b border-app-border-subtle bg-app-background px-3 py-2">
+    <View className="flex-1 bg-card">
+      <View className="flex-row items-center justify-between border-b border-border-subtle bg-background px-3 py-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add item"
           onPress={() => setAddDraft(blankItem(newLocalId()))}
-          className="flex-row items-center rounded-lg bg-app-primary px-3 py-1.5 active:opacity-80"
+          className="flex-row items-center rounded-lg bg-primary px-3 py-1.5 active:opacity-80"
         >
-          <Ionicons name="add" size={18} color={colors.textOnDark} />
-          <Text className="ml-1 text-base font-semibold text-white">Add item</Text>
+          <Ionicons name="add" size={18} color={colors.primaryForeground} />
+          <Text className="ml-1 text-base font-semibold text-primary-foreground">Add item</Text>
         </Pressable>
         {hasItems ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={allChecked ? 'Uncheck all items' : 'Check all items'}
             onPress={() => void setAllChecked(listId, !allChecked)}
-            className="flex-row items-center rounded-lg border border-app-border-strong bg-app-surface px-3 py-1.5 active:opacity-70"
+            className="flex-row items-center rounded-lg border border-input bg-card px-3 py-1.5 active:opacity-70"
           >
             <Ionicons
               name={allChecked ? 'ellipse-outline' : 'checkmark-circle'}
               size={18}
-              color={colors.textSecondaryStrong}
+              color={colors.foreground}
             />
-            <Text className="ml-1 text-base font-medium text-app-text-secondary-strong">
+            <Text className="ml-1 text-base font-medium text-foreground">
               {allChecked ? 'Uncheck all' : 'Check all'}
             </Text>
           </Pressable>
@@ -163,12 +165,12 @@ export function GroceryListBody() {
       <ScrollView contentContainerStyle={list.items.length === 0 ? { flex: 1 } : { paddingBottom: 24 }}>
         {list.items.length === 0 ? (
           <View className="flex-1 items-center justify-center px-8">
-            <Text className="text-center text-base text-app-text-secondary">No items yet. Add one above.</Text>
+            <Text className="text-center text-base text-muted-foreground">No items yet. Add one above.</Text>
           </View>
         ) : (
           sections.map((section) => (
             <View key={section.category}>
-              <Text className="bg-app-background px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-app-text-muted">
+              <Text className="bg-background px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">
                 {section.category}
               </Text>
               {section.items.map((item) => (

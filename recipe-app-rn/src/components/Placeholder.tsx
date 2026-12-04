@@ -12,9 +12,9 @@ type PlaceholderProps = {
  */
 export function Placeholder({ title, subtitle }: PlaceholderProps) {
   return (
-    <View className="flex-1 items-center justify-center bg-app-surface px-6">
-      <Text className="text-2xl font-semibold text-app-text-primary">{title}</Text>
-      <Text className="mt-2 text-center text-base text-app-text-secondary">
+    <View className="flex-1 items-center justify-center bg-card px-6">
+      <Text className="text-2xl font-semibold text-foreground">{title}</Text>
+      <Text className="mt-2 text-center text-base text-muted-foreground">
         {subtitle ?? 'Coming soon'}
       </Text>
     </View>
