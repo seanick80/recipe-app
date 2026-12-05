@@ -117,7 +117,7 @@ The app uses Google OAuth + JWT for authentication across all clients.
 - **Mobile flow (native)**: iOS sends Google ID token → `POST /api/v1/auth/mobile/google` → server verifies via `google-auth` library → returns JWT
 - **Mobile flow (legacy)**: `/api/v1/auth/mobile/login` → ASWebAuthenticationSession OAuth → redirect to `recipeapp://auth?token=<jwt>` (deprecated, kept for backwards compat)
 - **Token refresh**: `POST /api/v1/auth/refresh` — accepts Bearer or cookie, 24h grace period for expired tokens
-- **Auth priority** in `get_current_user`: Bearer header → cookie → API key
+- **Auth priority** in `get_current_user`: Bearer header → cookie (no API key; removed 2026-12)
 - JWT: HS256, 7-day expiry, claims: `sub` (email), `name`, `role`
 - Allowlist-based: only users in `AllowedUser` table can authenticate
 - Server accepts tokens from both iOS client ID and web client ID
@@ -156,7 +156,7 @@ pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 - Neon PostgreSQL (free tier, SSL enforced)
-- Google OAuth + JWT auth (allowlist-based, Bearer + cookie + API key)
+- Google OAuth + JWT auth (allowlist-based, Bearer + cookie)
 - Server logs: `server/logs/server.log`, `server/logs/audit.log`
 
 ## Frontend (Web)

@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import os
-import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, Request, Security
-from fastapi.security import APIKeyHeader
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from config import GOOGLE_CLIENT_ID, JWT_SECRET
@@ -14,10 +11,7 @@ from database import get_db
 from logging_config import get_audit_logger
 from models.user import AllowedUser
 
-_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 audit = get_audit_logger()
-
-API_KEY = os.getenv("API_KEY", "")
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_DAYS = 7
@@ -47,22 +41,11 @@ def decode_jwt(token: str) -> dict:
         raise HTTPException(401, detail="Invalid token")
 
 
-def get_api_key(key: str | None = Security(_header)) -> str:
-    """Validate API key (kept for backward compatibility)."""
-    if not API_KEY:
-        raise HTTPException(503, detail="Server not configured")
-    if not key or not secrets.compare_digest(key, API_KEY):
-        audit.warning("API_KEY_REJECTED")
-        raise HTTPException(401, detail="Invalid or missing API key")
-    return key
-
-
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
-    key: str | None = Security(_header),
 ) -> AllowedUser:
-    """Authenticate via Bearer token, JWT cookie, or API key (in that order).
+    """Authenticate via Bearer token, then the JWT session cookie.
 
     Returns the AllowedUser record for the authenticated user.
     """
@@ -85,24 +68,7 @@ def get_current_user(
         audit.warning("AUTH_DENIED email=%s reason=not_in_allowlist", email)
         raise HTTPException(401, detail="User not found in allowlist")
 
-    # Fall back to API key
-    if API_KEY and key and secrets.compare_digest(key, API_KEY):
-        # Return the admin user for API key auth
-        admin = (
-            db.query(AllowedUser)
-            .filter(AllowedUser.role == "admin")
-            .first()
-        )
-        if admin:
-            return admin
-        # Synthetic admin if no admin user exists yet (e.g., tests)
-        return AllowedUser(
-            email="api-key@system",
-            name="API Key User",
-            role="admin",
-        )
-
-    audit.warning("AUTH_MISSING no JWT cookie or API key")
+    audit.warning("AUTH_MISSING no bearer token or session cookie")
     raise HTTPException(401, detail="Not authenticated")
 
 

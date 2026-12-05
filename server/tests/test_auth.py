@@ -278,3 +278,11 @@ def test_mobile_google_user_not_allowed(client, monkeypatch):
         json={"id_token": "valid-but-not-allowed"},
     )
     assert response.status_code == 403
+
+
+def test_x_api_key_header_does_not_authenticate(client, monkeypatch):
+    """The retired API key must not grant access, even if the env var lingers."""
+    monkeypatch.setenv("API_KEY", "leftover-key")
+    headers = {"X-API-Key": "leftover-key"}
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    assert client.get("/api/v1/recipes/", headers=headers).status_code == 401

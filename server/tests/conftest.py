@@ -3,8 +3,6 @@ from __future__ import annotations
 import os
 
 # Set env vars before importing app modules
-TEST_API_KEY = "test-api-key-for-unit-tests"
-os.environ["API_KEY"] = TEST_API_KEY
 os.environ["GOOGLE_CLIENT_ID"] = "test-client-id"
 os.environ["GOOGLE_CLIENT_SECRET"] = "test-client-secret"
 os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hmac-sha256"
@@ -86,7 +84,8 @@ def client():
 
 @pytest.fixture
 def auth_headers() -> dict[str, str]:
-    return {"X-API-Key": TEST_API_KEY}
+    """Bearer auth headers for the seeded admin user."""
+    return {"Authorization": f"Bearer {make_jwt()}"}
 
 
 @pytest.fixture

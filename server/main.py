@@ -17,7 +17,7 @@ from slowapi.errors import RateLimitExceeded
 from database import SessionLocal
 from logging_config import get_audit_logger, setup_logging
 from models.recipe import Recipe
-from rate_limit import limiter
+from rate_limit import client_ip, limiter
 from routers import auth_routes, grocery, recipes, telemetry
 
 logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ app.state.limiter = limiter
 
 
 async def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
-    audit.warning("RATE_LIMITED ip=%s path=%s", request.client.host, request.url.path)
+    audit.warning("RATE_LIMITED ip=%s path=%s", client_ip(request), request.url.path)
     return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded"})
 
 
@@ -60,7 +60,7 @@ app.add_middleware(
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(auth_routes.router)
