@@ -228,7 +228,7 @@ def test_toggle_published(client, auth_headers):
     assert response.json()["is_published"] is True
 
 
-def test_create_recipe_without_api_key_returns_401(client):
+def test_create_recipe_without_auth_returns_401(client):
     response = client.post("/api/v1/recipes/", json={"name": "No Auth"})
     assert response.status_code == 401
 

@@ -117,7 +117,7 @@ Git LFS, and pushed — that's how CoreML models get into the repo.
   every stored property is defaulted or optional, every relationship is
   optional with explicit `inverse:`, no `@Attribute(.unique)` anywhere.
 - **Web**: FastAPI + SQLAlchemy + Neon PostgreSQL (free tier, us-west-2).
-  Google OAuth + JWT cookie auth, API key for scripts.
+  Google OAuth + JWT (Bearer or cookie) auth.
 - **Sync**: iOS (CloudKit) and web (PostgreSQL) are **independent** today.
   Step 3 (Sync Bridge) will add CloudKit server-to-server bidirectional sync.
 - The `GroceryItem.sourceRecipeName` / `sourceRecipeId` fields are
