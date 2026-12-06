@@ -72,6 +72,8 @@ CREATE TABLE shopping_templates (
     user_id UUID REFERENCES allowed_users(id),
     name TEXT NOT NULL,
     sort_order INTEGER DEFAULT 0,
+    auto_update BOOLEAN NOT NULL DEFAULT TRUE,
+    dismissed_keys JSON NOT NULL DEFAULT '[]',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -83,8 +85,18 @@ CREATE TABLE template_items (
     unit TEXT DEFAULT '',
     category TEXT DEFAULT 'Other',
     sort_order INTEGER DEFAULT 0,
+    origin TEXT NOT NULL DEFAULT 'manual',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     template_id UUID NOT NULL REFERENCES shopping_templates(id) ON DELETE CASCADE
+);
+
+CREATE TABLE purchase_events (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES allowed_users(id),
+    name_key TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    purchased_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE INDEX idx_recipes_user ON recipes(user_id);
@@ -93,3 +105,4 @@ CREATE INDEX idx_grocery_lists_user ON grocery_lists(user_id);
 CREATE INDEX idx_shopping_templates_user ON shopping_templates(user_id);
 CREATE INDEX idx_grocery_items_list ON grocery_items(grocery_list_id);
 CREATE INDEX idx_template_items_template ON template_items(template_id);
+CREATE INDEX idx_purchase_events_user_created ON purchase_events(user_id, created_at);
