@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class GroceryItemCreate(BaseModel):
@@ -61,12 +62,17 @@ class GroceryListResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+ItemOrigin = Literal["manual", "auto"]
+NameKey = Annotated[str, Field(min_length=1, max_length=200)]
+
+
 class TemplateItemCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=500)
     quantity: float = Field(0, ge=0, le=100000)
     unit: str = Field("", max_length=50)
     category: str = Field("Other", max_length=100)
     sort_order: int = 0
+    origin: ItemOrigin = "manual"
 
 
 class TemplateItemResponse(BaseModel):
@@ -76,6 +82,7 @@ class TemplateItemResponse(BaseModel):
     unit: str
     category: str
     sort_order: int
+    origin: str
     updated_at: datetime
 
     model_config = {"from_attributes": True}
@@ -85,14 +92,51 @@ class ShoppingTemplateCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=500)
     sort_order: int = 0
     items: list[TemplateItemCreate] = []
+    # None = leave unchanged, so app builds that predate auto-staples
+    # don't reset these on every PUT.
+    auto_update: bool | None = None
+    dismissed_keys: list[NameKey] | None = Field(None, max_length=1000)
 
 
 class ShoppingTemplateResponse(BaseModel):
     id: UUID
     name: str
     sort_order: int
+    auto_update: bool
+    dismissed_keys: list[str]
     items: list[TemplateItemResponse]
     created_at: datetime
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class PurchaseEventCreate(BaseModel):
+    id: UUID
+    name_key: NameKey
+    display_name: str = Field(..., min_length=1, max_length=500)
+    purchased_at: AwareDatetime
+
+
+class PurchaseEventBatch(BaseModel):
+    events: list[PurchaseEventCreate] = Field(..., max_length=500)
+
+
+class PurchaseEventResponse(BaseModel):
+    id: UUID
+    name_key: str
+    display_name: str
+    purchased_at: datetime
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PurchaseUploadResponse(BaseModel):
+    accepted: int
+
+
+class PurchaseListResponse(BaseModel):
+    events: list[PurchaseEventResponse]
+    # Pass back as ?since= to fetch only newer events; None when empty.
+    watermark: datetime | None
