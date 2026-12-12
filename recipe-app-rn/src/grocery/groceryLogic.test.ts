@@ -6,6 +6,7 @@ import {
   groupByCategory,
   makeGroceryItem,
   mergeInto,
+  stapleCategory,
   staplesToAdd,
 } from './groceryLogic';
 import type { GenerateRecipe, GroceryItem, TemplateItem } from './types';
@@ -84,6 +85,24 @@ describe('staplesToAdd', () => {
     const added = staplesToAdd(existing, template, idGen());
     expect(added.map((i) => i.name)).toEqual(['Eggs']);
     expect(added[0].id).toBe('id-1');
+  });
+  it('categorises staples stored as Other or blank, keeps any other category', () => {
+    const template: TemplateItem[] = [
+      { id: 't1', name: 'Bananas', quantity: 1, unit: '', category: 'Other', sortOrder: 0, origin: 'manual' },
+      { id: 't2', name: 'Cheddar cheese', quantity: 1, unit: '', category: '', sortOrder: 1, origin: 'manual' },
+      { id: 't3', name: 'Apples', quantity: 1, unit: '', category: 'Snacks', sortOrder: 2, origin: 'manual' },
+      { id: 't4', name: 'Zorbleflux', quantity: 1, unit: '', category: 'Other', sortOrder: 3, origin: 'manual' },
+    ];
+    const added = staplesToAdd([], template, idGen());
+    expect(added.map((i) => i.category)).toEqual(['Produce', 'Dairy', 'Snacks', 'Other']);
+  });
+});
+
+describe('stapleCategory', () => {
+  it('reclassifies Other and blank, keeps a real category', () => {
+    expect(stapleCategory('milk', 'Other')).toBe('Dairy');
+    expect(stapleCategory('milk', '')).toBe('Dairy');
+    expect(stapleCategory('milk', 'Beverages')).toBe('Beverages');
   });
 });
 

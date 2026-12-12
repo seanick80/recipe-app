@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-nati
 import { UnitPicker } from '../components/UnitPicker';
 import { useGrocery } from '../contexts/GroceryContext';
 import { MIN_PURCHASES, normalizeKey, reconcileAutoStaples, TOP_N } from '../grocery/autoStaples';
+import { stapleCategory } from '../grocery/groceryLogic';
 import type { TemplateItem } from '../grocery/types';
 import { newLocalId } from '../lib/ids';
 import type { ShoppingStackParamList } from '../navigation/ShoppingStack';
@@ -35,7 +36,7 @@ function toManualItems(rows: Row[]): TemplateItem[] {
       name: r.name.trim(),
       quantity: parseFloat(r.quantityText) || 1,
       unit: r.unit.trim(),
-      category: r.category || 'Other',
+      category: stapleCategory(r.name.trim(), r.category),
       sortOrder: index,
       origin: 'manual',
     }));
