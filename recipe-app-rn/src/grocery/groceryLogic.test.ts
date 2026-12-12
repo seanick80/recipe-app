@@ -78,8 +78,8 @@ describe('staplesToAdd', () => {
   it('adds only staples not already on the list (name-only dedup)', () => {
     const existing = [item({ name: 'Milk' })];
     const template: TemplateItem[] = [
-      { id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0 },
-      { id: 't2', name: 'Eggs', quantity: 12, unit: '', category: 'Dairy', sortOrder: 1 },
+      { id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0, origin: 'manual' },
+      { id: 't2', name: 'Eggs', quantity: 12, unit: '', category: 'Dairy', sortOrder: 1, origin: 'auto' },
     ];
     const added = staplesToAdd(existing, template, idGen());
     expect(added.map((i) => i.name)).toEqual(['Eggs']);

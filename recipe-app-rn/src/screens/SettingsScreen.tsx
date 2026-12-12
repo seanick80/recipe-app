@@ -5,6 +5,7 @@ import * as Application from 'expo-application';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useAuth } from '../contexts/AuthContext';
+import { useGrocery } from '../contexts/GroceryContext';
 import { useSync } from '../contexts/SyncContext';
 import type { SettingsStackParamList } from '../navigation/SettingsStack';
 import { useThemeColors } from '../theme/colors';
@@ -88,6 +89,7 @@ export function SettingsScreen() {
     forceFullSync,
     restoreRecipe,
   } = useSync();
+  const { clearPurchaseHistory } = useGrocery();
 
   const confirmForceSync = () =>
     Alert.alert(
@@ -96,6 +98,24 @@ export function SettingsScreen() {
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Force Sync', onPress: () => void forceFullSync() },
+      ],
+    );
+
+  const clearHistory = async () => {
+    try {
+      await clearPurchaseHistory();
+    } catch {
+      Alert.alert('Couldn’t clear history', 'Check your connection and try again.');
+    }
+  };
+
+  const confirmClearHistory = () =>
+    Alert.alert(
+      'Clear purchase history?',
+      'Your staples’ “From your history” suggestions start over. Staples you entered yourself are kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: () => void clearHistory() },
       ],
     );
 
@@ -168,6 +188,15 @@ export function SettingsScreen() {
           )}
         </Section>
       ) : null}
+
+      <Section title="Shopping">
+        <Row
+          label="Clear purchase history"
+          icon="trash-outline"
+          destructive
+          onPress={confirmClearHistory}
+        />
+      </Section>
 
       <Section title="About">
         <Row label="Version" value={appVersionLabel()} />

@@ -9,7 +9,7 @@
  * `PRAGMA user_version` drives migrations: bump {@link SCHEMA_VERSION} and add a
  * step in `db/database.ts` when the schema changes.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** DDL run once on a fresh database (idempotent — guarded by IF NOT EXISTS). */
 export const CREATE_SQL = `
@@ -175,6 +175,25 @@ ALTER TABLE template_items ADD COLUMN deleted_at TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_grocery_lists_server_id ON grocery_lists(server_id);
 CREATE INDEX IF NOT EXISTS idx_shopping_templates_server_id ON shopping_templates(server_id);
+`;
+
+/**
+ * v4 — auto-staples: purchase history plus the template fields. Runs for fresh
+ * installs too (after {@link GROCERY_SQL}), so the columns live only here.
+ */
+export const MIGRATE_V4_SQL = `
+ALTER TABLE shopping_templates ADD COLUMN auto_update INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE shopping_templates ADD COLUMN dismissed_keys TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE template_items ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual';
+
+CREATE TABLE IF NOT EXISTS purchase_events (
+  id            TEXT PRIMARY KEY NOT NULL,
+  name_key      TEXT NOT NULL,
+  display_name  TEXT NOT NULL,
+  purchased_at  TEXT NOT NULL,
+  synced        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_events_purchased ON purchase_events(purchased_at);
 `;
 
 /** Shape of a `recipes` row as returned by expo-sqlite (before boolean coercion). */

@@ -52,6 +52,8 @@ type TemplateRow = {
   id: string;
   name: string;
   sort_order: number;
+  auto_update: number;
+  dismissed_keys: string;
   created_at: string;
   updated_at: string | null;
   server_id: string | null;
@@ -69,7 +71,18 @@ type TemplateItemRow = {
   unit: string;
   category: string;
   sort_order: number;
+  origin: string;
 };
+
+/** Parse the JSON `dismissed_keys` column; a corrupt value reads as empty. */
+function parseKeys(json: string): string[] {
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) ? value.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 export class SqliteGroceryRepo implements GroceryRepository {
   constructor(private readonly db: SQLiteDatabase) {}
@@ -188,6 +201,7 @@ export class SqliteGroceryRepo implements GroceryRepository {
         unit: r.unit,
         category: r.category,
         sortOrder: r.sort_order,
+        origin: r.origin === 'auto' ? 'auto' : 'manual',
       });
       byTemplate.set(r.template_id, list);
     }
@@ -198,6 +212,8 @@ export class SqliteGroceryRepo implements GroceryRepository {
       createdAt: t.created_at,
       updatedAt: t.updated_at ?? t.created_at,
       items: byTemplate.get(t.id) ?? [],
+      autoUpdate: t.auto_update === 1,
+      dismissedKeys: parseKeys(t.dismissed_keys),
       serverId: t.server_id,
       needsSync: t.needs_sync === 1,
       lastSyncedAt: t.last_synced_at,
@@ -212,8 +228,9 @@ export class SqliteGroceryRepo implements GroceryRepository {
       await this.db.runAsync(
         `INSERT INTO shopping_templates
            (id, name, sort_order, created_at, updated_at, server_id, needs_sync,
-            last_synced_at, locally_deleted, pending_remote_delete, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            last_synced_at, locally_deleted, pending_remote_delete, deleted_at,
+            auto_update, dismissed_keys)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         templateParams(template),
       );
       await this.insertTemplateItems(template.id, template.items);
@@ -226,7 +243,7 @@ export class SqliteGroceryRepo implements GroceryRepository {
         `UPDATE shopping_templates SET
            name = ?, sort_order = ?, created_at = ?, updated_at = ?, server_id = ?,
            needs_sync = ?, last_synced_at = ?, locally_deleted = ?,
-           pending_remote_delete = ?, deleted_at = ?
+           pending_remote_delete = ?, deleted_at = ?, auto_update = ?, dismissed_keys = ?
          WHERE id = ?`,
         [...templateParams(template).slice(1), template.id],
       );
@@ -238,9 +255,10 @@ export class SqliteGroceryRepo implements GroceryRepository {
   private async insertTemplateItems(templateId: string, items: TemplateItem[]): Promise<void> {
     for (const i of items) {
       await this.db.runAsync(
-        `INSERT INTO template_items (id, template_id, name, quantity, unit, category, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [i.id, templateId, i.name, i.quantity, i.unit, i.category, i.sortOrder],
+        `INSERT INTO template_items
+           (id, template_id, name, quantity, unit, category, sort_order, origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [i.id, templateId, i.name, i.quantity, i.unit, i.category, i.sortOrder, i.origin],
       );
     }
   }
@@ -281,5 +299,7 @@ function templateParams(t: ShoppingTemplate): (string | number | null)[] {
     t.locallyDeleted ? 1 : 0,
     t.pendingRemoteDelete ? 1 : 0,
     t.deletedAt,
+    t.autoUpdate ? 1 : 0,
+    JSON.stringify(t.dismissedKeys),
   ];
 }

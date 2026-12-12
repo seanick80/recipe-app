@@ -6,6 +6,8 @@ import type {
   GroceryListDto,
   GrocerySyncApi,
   GrocerySyncListItem,
+  PurchaseEventDto,
+  PurchaseSyncApi,
   TemplateDto,
   TemplateInput,
 } from '../grocery/types';
@@ -132,5 +134,34 @@ export function createGrocerySyncApi(token: string): GrocerySyncApi {
     createTemplate: (input) => createTemplate(token, input),
     updateTemplate: (id, input) => updateTemplate(token, id, input),
     deleteTemplate: (id) => deleteTemplate(token, id),
+  };
+}
+
+// --- purchase history (auto-staples) ---
+
+export async function uploadPurchases(token: string, events: PurchaseEventDto[]): Promise<number> {
+  const res = await apiRequest<{ accepted: number }>('grocery/purchases', {
+    method: 'POST',
+    body: { events },
+    token,
+  });
+  return res.accepted;
+}
+
+export async function fetchPurchases(token: string): Promise<PurchaseEventDto[]> {
+  const res = await apiRequest<{ events: PurchaseEventDto[] }>('grocery/purchases', { token });
+  return res.events;
+}
+
+export function clearPurchases(token: string): Promise<void> {
+  return apiRequest<void>('grocery/purchases', { method: 'DELETE', token });
+}
+
+/** Bind the auth token into a {@link PurchaseSyncApi}. */
+export function createPurchaseSyncApi(token: string): PurchaseSyncApi {
+  return {
+    uploadPurchases: (events) => uploadPurchases(token, events),
+    listPurchases: () => fetchPurchases(token),
+    clearPurchases: () => clearPurchases(token),
   };
 }
