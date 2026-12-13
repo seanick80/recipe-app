@@ -159,33 +159,72 @@ fallback for misspellings landed in `recipe-app-rn/src/lib/groceryCategorizer.ts
 - Possibly a "suggest category" prompt when an item lands in Other, to
   collect training data.
 
-### Auto-populated staples from purchase history
-"Remove Checked" in the grocery store is a natural purchase signal. Use
-it to build purchase history and auto-suggest staples.
+### Auto-populated staples from purchase history (top 12)
+"Remove Checked" in the store is a natural purchase signal: Nick uses it
+while walking the aisles to keep the view clear, so it captures purchases
+with no extra taps. Use it to keep the **top 12** most-bought items in
+Staples automatically, alongside hand-entered staples. Hand-entered staples
+are never removed automatically.
 
-**Model changes**:
-- `GroceryItem`: add `checkedAt: Date?` (set on check toggle),
-  `archivedAt: Date?` (set on "Remove Checked" — soft delete).
-- "Remove Checked" = archive (soft delete), not hard delete.
-  Items disappear from active view but stay in DB as purchase history.
-- Settings → "Clear Purchase History" for hard delete.
+**Prerequisite**: grocery data must be per account on the server (#40/#41,
+grocery user scoping). Purchase history and the top 12 are per user.
 
-**Staple suggestion logic**:
-- Query archived items grouped by normalized name.
-- **Auto-promote to Staples**: if an item has been checked off **5+ times**
-  total, OR it's in the **top 12 most-purchased items**, automatically add
-  it to the Staples template (with a one-time notification so the user knows).
-- Items that don't meet auto-promote thresholds but have frequency >= 0.6
-  appear in a "Suggested Staples" section in TemplateEditorView.
-- User can demote/remove auto-promoted staples from the template if unwanted.
+**Purchase signal**: today `removeChecked` (`GroceryContext.tsx`)
+**hard-deletes** checked items, so no history exists. Change it to first
+record one purchase event per checked item, then remove the items as before.
+Also record events for checked items when a list is archived. Don't record on
+check toggles, since check/uncheck is noisy.
 
-**Files to change**: `GroceryItem.swift`, `GroceryItemRow.swift`,
-`ShoppingListDetailView.swift`, `ShoppingViewModel.swift`,
-`TemplateEditorView.swift`, Settings view (new "Clear Purchase History").
+**Data**: an append-only `PurchaseEvent` with
+`(user_id, name_key, display_name, purchased_at)`. Store it locally in SQLite
+and sync it to Postgres; append-only means no merge conflicts. Prune events
+older than about 6 months. Keep raw events rather than a running counter, so
+the half-life and thresholds can be retuned later and old data rescored.
 
-**User context**: Nick uses "Remove Checked" while walking through the
-store to keep the view clear. This workflow naturally captures purchase
-events with no extra taps.
+**Scoring**: a time-decayed frequency histogram. Each event adds
+`0.5^(age / half_life)` to its `name_key`'s score (half-life about 6 weeks), so
+changing tastes fade out gradually instead of falling off a hard window. Fold
+the events into a `Map<nameKey, {score, displayName, count}>`, then sort and take
+the top 12. There are a few hundred distinct items, so a plain sort is about a
+millisecond and no heap or index is needed. An item needs at least 3 purchases
+in the window to qualify, so sparse early data doesn't promote one-offs.
+
+**Normalized key** (`normalizeKey`): lowercase, collapse whitespace, strip
+prep notes (`stripPrepNotes`), drop the quantity and unit, and naive singular
+("bananas" becomes "banana"). The display name is the most recent spelling.
+Today's dedupe is only `name.toLowerCase()` (`groceryLogic.ts`).
+
+**Template model**: `TemplateItem.origin: 'manual' | 'auto'`, plus a per-template
+`dismissedKeys` list, and `autoUpdate: boolean` on `ShoppingTemplate`. This is a
+schema change across `canonical.yaml`, the server model and DTOs, SQLite, and the
+template sync.
+
+| Situation | Result |
+|---|---|
+| In the top 12, not in the template, not dismissed | Added as `auto` |
+| `auto` item drops out of the top 12 | Removed |
+| `manual` item, any rank | Never removed automatically |
+| User edits an `auto` item (name, qty or unit) | Becomes `manual` |
+| User deletes an `auto` item | Key added to `dismissedKeys` and not re-added |
+| A `manual` item is also in the top 12 | Stays `manual`, occupies a slot, no duplicate |
+
+**Refresh modes** (per-template toggle "Auto-update suggestions"):
+- **Live** (Spotify-style, default): auto items show as a separate, distinctly
+  styled **"From your history"** section under the hand-entered staples. It
+  recomputes after each "Remove Checked" and after sync. "Add Staples"
+  includes them. Swipe to dismiss, or "Keep" to make one `manual`.
+- **Manual**: the same section, but frozen until you tap **"Refresh from
+  history"**.
+
+Live mode with a hard cutoff can flip an item around rank 12 in and out
+between trips. If that's annoying, show a few extra or use manual mode.
+
+**Implementation**: pure functions with unit tests in
+`recipe-app-rn/src/grocery/`: `normalizeKey`, `scorePurchases(events, now)`, and
+`reconcileAutoStaples(template, topKeys)`. The result is deterministic, so
+devices recompute the same set from the same synced events. On the server: a
+`purchase_events` table (user-scoped), a batch `POST /grocery/purchases`, and a
+`GET` with a since-watermark. Add Settings → "Clear purchase history".
 
 ### Server-side recipe backup
 Weekly automated backup of the recipe Postgres database. Protects
