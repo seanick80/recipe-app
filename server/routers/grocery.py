@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from database import get_db
 from models.grocery import (
     GroceryItem,
     GroceryList,
+    PurchaseEvent,
     ShoppingTemplate,
     TemplateItem,
 )
@@ -21,10 +22,18 @@ from schemas.grocery import (
     GroceryItemResponse,
     GroceryListCreate,
     GroceryListResponse,
+    PurchaseEventBatch,
+    PurchaseEventResponse,
+    PurchaseListResponse,
+    PurchaseUploadResponse,
     ShoppingTemplateCreate,
     ShoppingTemplateResponse,
     SyncListItem,
+    TemplateItemCreate,
 )
+
+# Purchase history kept for scoring auto-staples; older events are dropped.
+PURCHASE_RETENTION = timedelta(days=183)
 
 router = APIRouter(prefix="/api/v1/grocery", tags=["grocery"])
 
@@ -77,6 +86,28 @@ def _get_owned_template(
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
     return template
+
+
+def _template_item(item: TemplateItemCreate) -> TemplateItem:
+    return TemplateItem(
+        name=item.name,
+        quantity=item.quantity,
+        unit=item.unit,
+        category=item.category,
+        sort_order=item.sort_order,
+        origin=item.origin,
+    )
+
+
+def _apply_auto_settings(
+    template: ShoppingTemplate,
+    data: ShoppingTemplateCreate,
+) -> None:
+    """Set the auto-staples fields the client sent; omitted fields stay as-is."""
+    if data.auto_update is not None:
+        template.auto_update = data.auto_update
+    if data.dismissed_keys is not None:
+        template.dismissed_keys = sorted(set(data.dismissed_keys))
 
 
 # --- Grocery Lists ---
@@ -340,17 +371,11 @@ def create_template(
         name=data.name,
         sort_order=data.sort_order,
         user_id=user.id,
+        auto_update=True,
+        dismissed_keys=[],
     )
-    for item in data.items:
-        template.items.append(
-            TemplateItem(
-                name=item.name,
-                quantity=item.quantity,
-                unit=item.unit,
-                category=item.category,
-                sort_order=item.sort_order,
-            ),
-        )
+    _apply_auto_settings(template, data)
+    template.items.extend(_template_item(item) for item in data.items)
     db.add(template)
     db.commit()
     db.refresh(template)
@@ -373,21 +398,13 @@ def update_template(
 
     template.name = data.name
     template.sort_order = data.sort_order
+    _apply_auto_settings(template, data)
     template.updated_at = _now()
 
     db.query(TemplateItem).filter(
         TemplateItem.template_id == template_id,
     ).delete()
-    for item in data.items:
-        template.items.append(
-            TemplateItem(
-                name=item.name,
-                quantity=item.quantity,
-                unit=item.unit,
-                category=item.category,
-                sort_order=item.sort_order,
-            ),
-        )
+    template.items.extend(_template_item(item) for item in data.items)
     db.commit()
     db.refresh(template)
     return template
@@ -402,4 +419,93 @@ def delete_template(
     user: AllowedUser = Depends(get_current_user),
 ) -> None:
     db.delete(_get_owned_template(db, user, template_id))
+    db.commit()
+
+
+# --- Purchase history (auto-staples) ---
+# Append-only per user. Devices generate event ids, so re-uploading a batch
+# after a dropped response is harmless.
+
+
+def _owned_purchases(db: Session, user: AllowedUser):
+    return db.query(PurchaseEvent).filter(PurchaseEvent.user_id == user.id)
+
+
+@router.post("/purchases", response_model=PurchaseUploadResponse)
+@limiter.limit("30/minute")
+def upload_purchases(
+    request: Request,
+    data: PurchaseEventBatch,
+    db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
+) -> PurchaseUploadResponse:
+    """Store new purchase events; ids already stored are skipped."""
+    now = _now()
+    cutoff = now - PURCHASE_RETENTION
+    _owned_purchases(db, user).filter(
+        PurchaseEvent.purchased_at < cutoff,
+    ).delete(synchronize_session=False)
+
+    ids = [e.id for e in data.events]
+    seen = {
+        row.id
+        for row in db.query(PurchaseEvent.id).filter(PurchaseEvent.id.in_(ids))
+    }
+    latest_allowed = now + timedelta(days=1)  # tolerate device clock skew
+    accepted = 0
+    for event in data.events:
+        in_window = cutoff <= event.purchased_at <= latest_allowed
+        if event.id in seen or not in_window:
+            continue
+        seen.add(event.id)
+        db.add(
+            PurchaseEvent(
+                id=event.id,
+                user_id=user.id,
+                name_key=event.name_key,
+                display_name=event.display_name,
+                purchased_at=event.purchased_at,
+                created_at=now,
+            ),
+        )
+        accepted += 1
+    db.commit()
+    return PurchaseUploadResponse(accepted=accepted)
+
+
+@router.get("/purchases", response_model=PurchaseListResponse)
+@limiter.limit("120/minute")
+def list_purchases(
+    request: Request,
+    since: Optional[datetime] = Query(None),
+    db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
+) -> PurchaseListResponse:
+    """Return the user's purchase events, oldest first.
+
+    With `since`, only events the server received after that time.
+    """
+    query = _owned_purchases(db, user).filter(
+        PurchaseEvent.purchased_at >= _now() - PURCHASE_RETENTION,
+    )
+    if since is not None:
+        if since.tzinfo is None:
+            since = since.replace(tzinfo=timezone.utc)
+        query = query.filter(PurchaseEvent.created_at > since)
+    rows = query.order_by(PurchaseEvent.created_at, PurchaseEvent.id).all()
+    return PurchaseListResponse(
+        events=[PurchaseEventResponse.model_validate(r) for r in rows],
+        watermark=max((r.created_at for r in rows), default=since),
+    )
+
+
+@router.delete("/purchases", status_code=204, response_model=None)
+@limiter.limit("10/minute")
+def clear_purchases(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: AllowedUser = Depends(get_current_user),
+) -> None:
+    """Delete all of the user's purchase history."""
+    _owned_purchases(db, user).delete(synchronize_session=False)
     db.commit()

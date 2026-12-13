@@ -1,7 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { createGrocerySyncApi } from '../api/grocery';
+import { createGrocerySyncApi, createPurchaseSyncApi } from '../api/grocery';
 import { getDatabase } from '../db/database';
+import {
+  dropShadowedAutoItems,
+  purchaseEventsFor,
+  reconcileAutoStaples,
+  sameItems,
+  topPurchases as rankTopPurchases,
+  type PurchaseEvent,
+  type RankedPurchase,
+} from '../grocery/autoStaples';
 import {
   generateFromRecipes,
   makeGroceryItem,
@@ -10,12 +19,15 @@ import {
 } from '../grocery/groceryLogic';
 import { GrocerySyncService } from '../grocery/grocerySyncService';
 import { SqliteGroceryRepo } from '../grocery/groceryRepo';
+import { SqlitePurchaseRepo } from '../grocery/purchaseRepo';
+import { pushPurchases, syncPurchases } from '../grocery/purchaseSync';
 import type {
   GenerateRecipe,
   GroceryItem,
   GroceryList,
   GrocerySyncEnv,
   GrocerySyncMeta,
+  PurchaseSyncApi,
   ShoppingTemplate,
   TemplateItem,
 } from '../grocery/types';
@@ -99,13 +111,24 @@ type GroceryContextValue = {
 
   ensureDefaultTemplate: () => Promise<ShoppingTemplate>;
   renameTemplate: (id: string, name: string) => Promise<void>;
-  setTemplateItems: (templateId: string, items: TemplateItem[]) => Promise<void>;
+  /**
+   * Save a template's items (manual + auto) and auto-staples settings. In Live
+   * mode the auto items are then reconciled against current purchase history.
+   */
+  saveTemplate: (templateId: string, changes: TemplateChanges) => Promise<void>;
+
+  /** Current top items from purchase history (for "Refresh from history"). */
+  topPurchases: RankedPurchase[];
+  /** Delete all purchase history, on this device and the server. */
+  clearPurchaseHistory: () => Promise<void>;
 
   /** Reconcile grocery with the server (no-op for guests). Called by SyncContext. */
   syncGrocery: () => Promise<void>;
   /** Clear watermarks + re-download everything (no-op for guests). */
   forceSyncGrocery: () => Promise<void>;
 };
+
+export type TemplateChanges = Pick<ShoppingTemplate, 'items' | 'autoUpdate' | 'dismissedKeys'>;
 
 const GroceryContext = createContext<GroceryContextValue | undefined>(undefined);
 
@@ -114,8 +137,11 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
 
   const [lists, setLists] = useState<GroceryList[]>([]);
   const [templates, setTemplates] = useState<ShoppingTemplate[]>([]);
+  const [purchases, setPurchases] = useState<PurchaseEvent[]>([]);
   const [initializing, setInitializing] = useState(true);
   const repoRef = useRef<SqliteGroceryRepo | null>(null);
+  const purchaseRepoRef = useRef<SqlitePurchaseRepo | null>(null);
+  const purchaseApiRef = useRef<PurchaseSyncApi | null>(null);
   const serviceRef = useRef<GrocerySyncService | null>(null);
   const inFlight = useRef(false);
   // A mutation that fires while a sync/push is already running sets this instead
@@ -130,8 +156,43 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     if (!repo) return;
     const allLists = await repo.getAllLists();
     const allTemplates = await repo.getAllTemplates();
+    const allPurchases = (await purchaseRepoRef.current?.getAll()) ?? [];
     setLists(allLists.filter((l) => !l.locallyDeleted));
     setTemplates(allTemplates.filter((t) => !t.locallyDeleted));
+    setPurchases(allPurchases);
+  }, []);
+
+  // Live mode: bring every auto-updating template's `auto` items in line with
+  // the current top purchases. Writes the repo only; returns whether anything
+  // changed (the caller refreshes and pushes).
+  const reconcileLiveTemplates = useCallback(async (): Promise<boolean> => {
+    const repo = repoRef.current;
+    const purchaseRepo = purchaseRepoRef.current;
+    if (!repo || !purchaseRepo) return false;
+    const top = rankTopPurchases(await purchaseRepo.getAll(), new Date());
+    let changed = false;
+    for (const t of await repo.getAllTemplates()) {
+      if (t.locallyDeleted || !t.autoUpdate) continue;
+      const items = reconcileAutoStaples(t, top, newLocalId);
+      if (sameItems(items, t.items)) continue;
+      await repo.updateTemplate({ ...t, items, updatedAt: nowIso(), needsSync: true });
+      changed = true;
+    }
+    return changed;
+  }, []);
+
+  // Purchase history rides along with grocery sync. Failures are logged and
+  // retried next time (unsynced events stay flagged).
+  const syncPurchaseHistory = useCallback(async (full: boolean) => {
+    const api = purchaseApiRef.current;
+    const purchaseRepo = purchaseRepoRef.current;
+    if (!api || !purchaseRepo) return;
+    try {
+      if (full) await syncPurchases(purchaseRepo, api, new Date());
+      else await pushPurchases(purchaseRepo, api);
+    } catch (e) {
+      debugLog.log('grocery.sync', 'Purchase history sync failed', { error: String(e) });
+    }
   }, []);
 
   // Push local changes UP without pulling — the trigger after every local
@@ -149,6 +210,7 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
       do {
         pendingPush.current = false;
         await service.pushLocalChanges();
+        await syncPurchaseHistory(false);
       } while (pendingPush.current);
       await refresh();
     } catch (e) {
@@ -156,7 +218,7 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       inFlight.current = false;
     }
-  }, [refresh]);
+  }, [refresh, syncPurchaseHistory]);
 
   // Full reconcile (pull + push). Reserved for init / foreground / pull-to-
   // refresh (driven by SyncContext) — NOT per-mutation, so server fetches are
@@ -171,6 +233,9 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     inFlight.current = true;
     try {
       await service.sync();
+      await syncPurchaseHistory(true);
+      // New purchases from other devices can change the top items.
+      if (await reconcileLiveTemplates()) pendingPush.current = true;
       await refresh();
     } catch (e) {
       debugLog.log('grocery.sync', 'Grocery sync failed', { error: String(e) });
@@ -179,7 +244,7 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     }
     // A mutation that raced this full sync only left a flag — drain it now.
     if (pendingPush.current) void pushGrocery();
-  }, [refresh, pushGrocery]);
+  }, [refresh, pushGrocery, syncPurchaseHistory, reconcileLiveTemplates]);
 
   const forceSyncGrocery = useCallback(async () => {
     const service = serviceRef.current;
@@ -271,7 +336,12 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (!repoRef.current) repoRef.current = new SqliteGroceryRepo(await getDatabase());
+      if (!repoRef.current) {
+        const db = await getDatabase();
+        repoRef.current = new SqliteGroceryRepo(db);
+        purchaseRepoRef.current = new SqlitePurchaseRepo(db);
+      }
+      purchaseApiRef.current = token ? createPurchaseSyncApi(token) : null;
       await refresh();
       if (cancelled) return;
       await ensureSingleList();
@@ -365,13 +435,31 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
 
   const uncheckAll = useCallback((listId: string) => setAllChecked(listId, false), [setAllChecked]);
 
+  // "Remove Checked" is the purchase signal for auto-staples: record one event
+  // per checked item, then drop them from the list as before.
   const removeChecked = useCallback(
     async (listId: string) => {
       const target = lists.find((l) => l.id === listId);
       if (!target) return;
-      await persistItems(listId, target.items.filter((i) => !i.isChecked));
+      const checked = target.items.filter((i) => i.isChecked);
+      if (checked.length === 0) return;
+      const events = purchaseEventsFor(
+        checked.map((i) => i.name),
+        new Date(),
+        newLocalId,
+      );
+      await purchaseRepoRef.current?.insert(events);
+      await requireRepo().updateList({
+        ...target,
+        items: target.items.filter((i) => !i.isChecked),
+        updatedAt: nowIso(),
+        needsSync: true,
+      });
+      await reconcileLiveTemplates();
+      await refresh();
+      void pushGrocery();
     },
-    [lists, persistItems],
+    [lists, reconcileLiveTemplates, refresh, pushGrocery],
   );
 
   const clearItems = useCallback(
@@ -416,13 +504,16 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
       sortOrder: 0,
       createdAt: iso,
       items: [],
+      autoUpdate: true,
+      dismissedKeys: [],
       ...newRecordMeta(iso),
     };
     await requireRepo().insertTemplate(template);
+    await reconcileLiveTemplates();
     await refresh();
     void pushGrocery();
     return template;
-  }, [templates, refresh, pushGrocery]);
+  }, [templates, reconcileLiveTemplates, refresh, pushGrocery]);
 
   const renameTemplate = useCallback(
     async (id: string, name: string) => {
@@ -440,12 +531,20 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     [findTemplate, refresh, pushGrocery],
   );
 
-  const setTemplateItems = useCallback(
-    async (templateId: string, items: TemplateItem[]) => {
+  const saveTemplate = useCallback(
+    async (templateId: string, changes: TemplateChanges) => {
       const template = findTemplate(templateId);
       if (!template) return;
+      const edited: ShoppingTemplate = { ...template, ...changes };
+      let items: TemplateItem[];
+      if (edited.autoUpdate) {
+        const history = (await purchaseRepoRef.current?.getAll()) ?? [];
+        items = reconcileAutoStaples(edited, rankTopPurchases(history, new Date()), newLocalId);
+      } else {
+        items = dropShadowedAutoItems(edited);
+      }
       await requireRepo().updateTemplate({
-        ...template,
+        ...edited,
         items: items.map((it, index) => ({ ...it, sortOrder: index })),
         updatedAt: nowIso(),
         needsSync: true,
@@ -455,6 +554,17 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
     },
     [findTemplate, refresh, pushGrocery],
   );
+
+  const topPurchases = useMemo(() => rankTopPurchases(purchases, new Date()), [purchases]);
+
+  const clearPurchaseHistory = useCallback(async () => {
+    // Server first: if that fails the caller reports it and nothing is lost.
+    await purchaseApiRef.current?.clearPurchases();
+    await purchaseRepoRef.current?.clear();
+    await reconcileLiveTemplates();
+    await refresh();
+    void pushGrocery();
+  }, [reconcileLiveTemplates, refresh, pushGrocery]);
 
   const value = useMemo<GroceryContextValue>(
     () => ({
@@ -473,7 +583,9 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
       generate,
       ensureDefaultTemplate,
       renameTemplate,
-      setTemplateItems,
+      saveTemplate,
+      topPurchases,
+      clearPurchaseHistory,
       syncGrocery,
       forceSyncGrocery,
     }),
@@ -493,7 +605,9 @@ export function GroceryProvider({ children }: { children: React.ReactNode }) {
       generate,
       ensureDefaultTemplate,
       renameTemplate,
-      setTemplateItems,
+      saveTemplate,
+      topPurchases,
+      clearPurchaseHistory,
       syncGrocery,
       forceSyncGrocery,
     ],

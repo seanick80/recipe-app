@@ -16,6 +16,9 @@
  * server id.
  */
 
+/** `manual` = entered by the user; `auto` = filled in from purchase history. */
+export type ItemOrigin = 'manual' | 'auto';
+
 /** A reusable "staples" item inside a {@link ShoppingTemplate}. */
 export type TemplateItem = {
   id: string;
@@ -24,6 +27,7 @@ export type TemplateItem = {
   unit: string;
   category: string;
   sortOrder: number;
+  origin: ItemOrigin;
 };
 
 /**
@@ -55,6 +59,10 @@ export type ShoppingTemplate = GrocerySyncMeta & {
   sortOrder: number;
   createdAt: string;
   items: TemplateItem[];
+  /** Auto-staples mode: true = Live (recomputes), false = Manual (on refresh). */
+  autoUpdate: boolean;
+  /** Normalized names the user dismissed from "From your history". */
+  dismissedKeys: string[];
 };
 
 /** One line on a grocery list. `category` is assigned once, at creation. */
@@ -156,6 +164,8 @@ export type TemplateItemDto = {
   unit: string;
   category: string;
   sort_order: number;
+  /** Absent from servers that predate auto-staples (treated as `manual`). */
+  origin?: ItemOrigin;
   updated_at: string;
 };
 
@@ -164,6 +174,9 @@ export type TemplateDto = {
   id: string;
   name: string;
   sort_order: number;
+  /** Absent from servers that predate auto-staples (defaults: true / []). */
+  auto_update?: boolean;
+  dismissed_keys?: string[];
   items: TemplateItemDto[];
   created_at: string;
   updated_at: string;
@@ -173,8 +186,32 @@ export type TemplateDto = {
 export type TemplateInput = {
   name: string;
   sort_order: number;
-  items: { name: string; quantity: number; unit: string; category: string; sort_order: number }[];
+  auto_update: boolean;
+  dismissed_keys: string[];
+  items: {
+    name: string;
+    quantity: number;
+    unit: string;
+    category: string;
+    sort_order: number;
+    origin: ItemOrigin;
+  }[];
 };
+
+/** A purchase event on the wire (server `PurchaseEventResponse`). */
+export type PurchaseEventDto = {
+  id: string;
+  name_key: string;
+  display_name: string;
+  purchased_at: string;
+};
+
+/** Server operations for purchase history (auto-staples). */
+export interface PurchaseSyncApi {
+  uploadPurchases(events: PurchaseEventDto[]): Promise<number>;
+  listPurchases(): Promise<PurchaseEventDto[]>;
+  clearPurchases(): Promise<void>;
+}
 
 /**
  * The server operations {@link GrocerySyncService} needs. Lists reconcile

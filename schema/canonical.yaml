@@ -159,6 +159,14 @@ models:
       sort_order:
         type: int
         surfaces: [sql, sqlalchemy, pydantic_response, swiftdata, testfixtures]
+      auto_update:
+        type: bool
+        surfaces: [sql, sqlalchemy, pydantic_response]
+        note: "auto-staples mode: true = Live, false = Manual (RN app only)"
+      dismissed_keys:
+        type: json
+        surfaces: [sql, sqlalchemy, pydantic_response]
+        note: "list of normalized item names hidden from the history section"
       created_at:
         type: datetime
         surfaces: [sql, sqlalchemy, pydantic_response, swiftdata, testfixtures]
@@ -189,6 +197,29 @@ models:
       sort_order:
         type: int
         surfaces: [sql, sqlalchemy, pydantic_response, swiftdata, testfixtures]
+      origin:
+        type: string
+        surfaces: [sql, sqlalchemy, pydantic_response]
+        note: "'manual' (user-entered) or 'auto' (from purchase history)"
       updated_at:
+        type: datetime
+        surfaces: [sql, sqlalchemy, pydantic_response]
+
+  PurchaseEvent:
+    note: "append-only purchase history for auto-staples; id is device-generated"
+    fields:
+      id:
+        type: uuid
+        surfaces: [sql, sqlalchemy, pydantic_response]
+      name_key:
+        type: string
+        surfaces: [sql, sqlalchemy, pydantic_response]
+      display_name:
+        type: string
+        surfaces: [sql, sqlalchemy, pydantic_response]
+      purchased_at:
+        type: datetime
+        surfaces: [sql, sqlalchemy, pydantic_response]
+      created_at:
         type: datetime
         surfaces: [sql, sqlalchemy, pydantic_response]

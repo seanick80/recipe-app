@@ -7,7 +7,13 @@
  * `sync/syncService.test.ts`).
  */
 import { ApiError } from '../lib/apiClient';
-import { GrocerySyncService, serverToLocalList, toTemplateInput } from './grocerySyncService';
+import {
+  applyServerTemplate,
+  GrocerySyncService,
+  serverToLocalList,
+  serverToLocalTemplate,
+  toTemplateInput,
+} from './grocerySyncService';
 import { MemoryGroceryRepo } from './memoryGroceryRepo';
 import type {
   GroceryItem,
@@ -22,6 +28,7 @@ import type {
   ShoppingTemplate,
   TemplateDto,
   TemplateInput,
+  TemplateItemDto,
 } from './types';
 
 const OLD = '2026-01-01T00:00:00.000Z';
@@ -120,6 +127,8 @@ function localTemplate(over: Partial<ShoppingTemplate> = {}): ShoppingTemplate {
     createdAt: OLD,
     updatedAt: OLD,
     items: [],
+    autoUpdate: true,
+    dismissedKeys: [],
     serverId: null,
     needsSync: false,
     lastSyncedAt: null,
@@ -599,7 +608,7 @@ describe('GrocerySyncService — templates', () => {
       id: 'T',
       name: 'Weekly Staples',
       needsSync: true,
-      items: [{ id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0 }],
+      items: [{ id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0, origin: 'manual' }],
     });
     const { repo, service } = makeService({ templates: [t] }, api);
 
@@ -727,14 +736,52 @@ describe('grocery sync mappers', () => {
   it('toTemplateInput maps camelCase → snake_case + orders items by sortOrder', () => {
     const t = localTemplate({
       name: 'Staples',
+      autoUpdate: false,
+      dismissedKeys: ['kale'],
       items: [
-        { id: 'b', name: 'B', quantity: 1, unit: '', category: 'Other', sortOrder: 2 },
-        { id: 'a', name: 'A', quantity: 1, unit: '', category: 'Other', sortOrder: 1 },
+        { id: 'b', name: 'B', quantity: 1, unit: '', category: 'Other', sortOrder: 2, origin: 'auto' },
+        { id: 'a', name: 'A', quantity: 1, unit: '', category: 'Other', sortOrder: 1, origin: 'manual' },
       ],
     });
     const input = toTemplateInput(t);
     expect(input.name).toBe('Staples');
     expect(input.items.map((i) => i.name)).toEqual(['A', 'B']);
     expect(input.items[0].sort_order).toBe(1);
+    expect(input.items.map((i) => i.origin)).toEqual(['manual', 'auto']);
+    expect(input.auto_update).toBe(false);
+    expect(input.dismissed_keys).toEqual(['kale']);
+  });
+
+  it('serverToLocalTemplate reads auto-staples fields, defaulting for older servers', () => {
+    const milk = (over: Partial<TemplateItemDto> = {}): TemplateItemDto => ({
+      id: 'i1',
+      name: 'Milk',
+      quantity: 1,
+      unit: '',
+      category: 'Dairy',
+      sort_order: 0,
+      updated_at: OLD,
+      ...over,
+    });
+    const current = serverToLocalTemplate(
+      serverTemplate({ auto_update: false, dismissed_keys: ['kale'], items: [milk({ origin: 'auto' })] }),
+      makeEnv(),
+    );
+    expect(current.autoUpdate).toBe(false);
+    expect(current.dismissedKeys).toEqual(['kale']);
+    expect(current.items[0].origin).toBe('auto');
+
+    const legacy = serverToLocalTemplate(serverTemplate({ items: [milk()] }), makeEnv());
+    expect(legacy.autoUpdate).toBe(true);
+    expect(legacy.dismissedKeys).toEqual([]);
+    expect(legacy.items[0].origin).toBe('manual');
+  });
+
+  it('applyServerTemplate keeps local auto-staples settings when the server omits them', () => {
+    const local = localTemplate({ autoUpdate: false, dismissedKeys: ['kale'] });
+    applyServerTemplate(local, serverTemplate({ name: 'Renamed' }), makeEnv());
+    expect(local.name).toBe('Renamed');
+    expect(local.autoUpdate).toBe(false);
+    expect(local.dismissedKeys).toEqual(['kale']);
   });
 });

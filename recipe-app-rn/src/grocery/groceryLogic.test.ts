@@ -6,6 +6,7 @@ import {
   groupByCategory,
   makeGroceryItem,
   mergeInto,
+  stapleCategory,
   staplesToAdd,
 } from './groceryLogic';
 import type { GenerateRecipe, GroceryItem, TemplateItem } from './types';
@@ -78,12 +79,30 @@ describe('staplesToAdd', () => {
   it('adds only staples not already on the list (name-only dedup)', () => {
     const existing = [item({ name: 'Milk' })];
     const template: TemplateItem[] = [
-      { id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0 },
-      { id: 't2', name: 'Eggs', quantity: 12, unit: '', category: 'Dairy', sortOrder: 1 },
+      { id: 't1', name: 'Milk', quantity: 1, unit: 'gal', category: 'Dairy', sortOrder: 0, origin: 'manual' },
+      { id: 't2', name: 'Eggs', quantity: 12, unit: '', category: 'Dairy', sortOrder: 1, origin: 'auto' },
     ];
     const added = staplesToAdd(existing, template, idGen());
     expect(added.map((i) => i.name)).toEqual(['Eggs']);
     expect(added[0].id).toBe('id-1');
+  });
+  it('categorises staples stored as Other or blank, keeps any other category', () => {
+    const template: TemplateItem[] = [
+      { id: 't1', name: 'Bananas', quantity: 1, unit: '', category: 'Other', sortOrder: 0, origin: 'manual' },
+      { id: 't2', name: 'Cheddar cheese', quantity: 1, unit: '', category: '', sortOrder: 1, origin: 'manual' },
+      { id: 't3', name: 'Apples', quantity: 1, unit: '', category: 'Snacks', sortOrder: 2, origin: 'manual' },
+      { id: 't4', name: 'Zorbleflux', quantity: 1, unit: '', category: 'Other', sortOrder: 3, origin: 'manual' },
+    ];
+    const added = staplesToAdd([], template, idGen());
+    expect(added.map((i) => i.category)).toEqual(['Produce', 'Dairy', 'Snacks', 'Other']);
+  });
+});
+
+describe('stapleCategory', () => {
+  it('reclassifies Other and blank, keeps a real category', () => {
+    expect(stapleCategory('milk', 'Other')).toBe('Dairy');
+    expect(stapleCategory('milk', '')).toBe('Dairy');
+    expect(stapleCategory('milk', 'Beverages')).toBe('Beverages');
   });
 });
 

@@ -28,6 +28,15 @@ export const CATEGORY_ORDER: string[] = [
   'Other',
 ];
 
+/**
+ * A staple's category: the stored one, unless it is blank or "Other", which
+ * the classifier gets another try at. Staples have no category picker, so
+ * "Other" means "never categorised", not a choice.
+ */
+export function stapleCategory(name: string, category: string): string {
+  return category && category !== 'Other' ? category : categorizeGroceryItem(name);
+}
+
 /** Index of a category in {@link CATEGORY_ORDER}; unknown → length (sorts last). */
 export function categorySortIndex(category: string): number {
   const i = CATEGORY_ORDER.indexOf(category);
@@ -107,7 +116,7 @@ export function staplesToAdd(
       name: t.name,
       quantity: t.quantity,
       unit: t.unit,
-      category: t.category || 'Other',
+      category: stapleCategory(t.name, t.category),
       isChecked: false,
       sourceRecipeName: '',
       sourceRecipeId: '',

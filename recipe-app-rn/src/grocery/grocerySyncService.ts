@@ -42,6 +42,7 @@ import {
   type ShoppingTemplate,
   type TemplateDto,
   type TemplateInput,
+  type TemplateItem,
 } from './types';
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -112,6 +113,8 @@ export function toTemplateInput(template: ShoppingTemplate): TemplateInput {
   return {
     name: template.name,
     sort_order: template.sortOrder,
+    auto_update: template.autoUpdate,
+    dismissed_keys: template.dismissedKeys,
     items: [...template.items]
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((i) => ({
@@ -120,8 +123,22 @@ export function toTemplateInput(template: ShoppingTemplate): TemplateInput {
         unit: i.unit,
         category: i.category,
         sort_order: i.sortOrder,
+        origin: i.origin,
       })),
   };
+}
+
+/** Server template items → local items (fresh local ids). */
+function toLocalTemplateItems(dto: TemplateDto, env: GrocerySyncEnv): TemplateItem[] {
+  return dto.items.map((i) => ({
+    id: env.newId(),
+    name: i.name,
+    quantity: i.quantity,
+    unit: i.unit,
+    category: i.category,
+    sortOrder: i.sort_order,
+    origin: i.origin ?? 'manual',
+  }));
 }
 
 /** Server template → a brand-new local record (server-only download). */
@@ -132,14 +149,9 @@ export function serverToLocalTemplate(dto: TemplateDto, env: GrocerySyncEnv): Sh
     sortOrder: dto.sort_order,
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,
-    items: dto.items.map((i) => ({
-      id: env.newId(),
-      name: i.name,
-      quantity: i.quantity,
-      unit: i.unit,
-      category: i.category,
-      sortOrder: i.sort_order,
-    })),
+    items: toLocalTemplateItems(dto, env),
+    autoUpdate: dto.auto_update ?? true,
+    dismissedKeys: dto.dismissed_keys ?? [],
     serverId: dto.id,
     needsSync: false,
     lastSyncedAt: dto.updated_at,
@@ -159,14 +171,9 @@ export function applyServerTemplate(
   local.sortOrder = dto.sort_order;
   local.createdAt = dto.created_at;
   local.updatedAt = dto.updated_at;
-  local.items = dto.items.map((i) => ({
-    id: env.newId(),
-    name: i.name,
-    quantity: i.quantity,
-    unit: i.unit,
-    category: i.category,
-    sortOrder: i.sort_order,
-  }));
+  local.items = toLocalTemplateItems(dto, env);
+  local.autoUpdate = dto.auto_update ?? local.autoUpdate;
+  local.dismissedKeys = dto.dismissed_keys ?? local.dismissedKeys;
   local.lastSyncedAt = dto.updated_at;
   local.needsSync = false;
 }

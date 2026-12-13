@@ -9,7 +9,9 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
+    JSON,
     Text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -84,6 +86,10 @@ class ShoppingTemplate(Base):
     )
     name = Column(Text, nullable=False)
     sort_order = Column(Integer, default=0)
+    # Auto-staples: True = Live (history section recomputes), False = Manual.
+    auto_update = Column(Boolean, nullable=False, default=True)
+    # Normalized names the user dismissed from the history section.
+    dismissed_keys = Column(JSON, nullable=False, default=list)
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -111,6 +117,8 @@ class TemplateItem(Base):
     unit = Column(Text, default="")
     category = Column(Text, default="Other")
     sort_order = Column(Integer, default=0)
+    # "manual" (user-entered, never auto-removed) or "auto" (from history).
+    origin = Column(Text, nullable=False, default="manual")
     updated_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -123,3 +131,30 @@ class TemplateItem(Base):
     )
 
     template = relationship("ShoppingTemplate", back_populates="items")
+
+
+class PurchaseEvent(Base):
+    """One item bought (checked, then cleared with "Remove Checked").
+
+    Append-only; the id is generated on the device so uploads are idempotent.
+    `created_at` is when the server received it (the download watermark).
+    """
+
+    __tablename__ = "purchase_events"
+    __table_args__ = (
+        Index("idx_purchase_events_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True)
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("allowed_users.id"),
+        nullable=False,
+    )
+    name_key = Column(Text, nullable=False)
+    display_name = Column(Text, nullable=False)
+    purchased_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )

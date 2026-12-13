@@ -52,6 +52,7 @@ def parse_sql() -> dict[str, set[str]]:
         "grocery_items": "GroceryItem",
         "shopping_templates": "ShoppingTemplate",
         "template_items": "TemplateItem",
+        "purchase_events": "PurchaseEvent",
     }
 
     result: dict[str, set[str]] = {}
@@ -147,6 +148,7 @@ def parse_pydantic() -> dict[str, set[str]]:
         "GroceryListResponse": "GroceryList",
         "ShoppingTemplateResponse": "ShoppingTemplate",
         "TemplateItemResponse": "TemplateItem",
+        "PurchaseEventResponse": "PurchaseEvent",
     }
 
     for path in files:
